@@ -1,0 +1,44 @@
+/* The lines and handles for placing things, over the stream and over the play area next to a wide panel (place.js). Only the streamer needs them. */
+#edit { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#edit .floor { fill: #ffb0474d; stroke: #fff; stroke-width: 3; vector-effect: non-scaling-stroke; }
+#edit .grid { fill: none; stroke: #ffffffa6; stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+#edit rect { fill: #2a1a4d73; stroke: #fff; stroke-width: 2; stroke-dasharray: 8 6; vector-effect: non-scaling-stroke; cursor: move; }
+#edit text { fill: #fff; stroke: #2a1a4dd9; stroke-width: 4; vector-effect: non-scaling-stroke; paint-order: stroke; stroke-linejoin: round; font-weight: 700; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+#edit .dot { fill: #fff; stroke: var(--deep); stroke-width: 3; vector-effect: non-scaling-stroke; cursor: grab; }
+#edit .corner { fill: var(--fur); stroke: #fff; }
+#edit .rise { cursor: nesw-resize; }
+#edit .fall { cursor: nwse-resize; }
+#edit .add .dot { fill: #fff; stroke: var(--fur); stroke-width: 2; }
+#edit .add path { fill: none; stroke: var(--deep); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+#edit [data-move]:focus-visible { outline: none; stroke: #6a3bd6; stroke-width: 5; }
+#edit .thing rect { fill: #ffb04740; stroke: #ffd596; stroke-dasharray: 5 4; }
+#edit .him rect { fill: #e8923a59; stroke: #ffd596; stroke-dasharray: none; cursor: ns-resize; }
+#edit .him .dot { fill: #e8923a; stroke: #fff; cursor: ns-resize; }
+#edit .him path { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+#edit foreignObject { overflow: visible; pointer-events: none; }
+#edit .pic { display: block; width: 2.1em; height: 2.1em; }
+:lang(th) #edit { font-family: Mali, sans-serif; }
+
+/* The card next to the thing that is being built, in both play areas (site.js). Only the streamer sees it. */
+#site { position: absolute; z-index: 5; width: 270px; padding: 10px 12px 12px; border-radius: 14px; background: #2a2019; color: #f6eadb; font: 400 14px/1.5 "Segoe UI", system-ui, sans-serif; box-shadow: 0 6px 22px #0006; transform: translateX(-50%); cursor: default; }
+#site::after { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -8px; border: 8px solid transparent; border-top-color: #2a2019; border-bottom: 0; }
+#site .top { display: flex; justify-content: space-between; gap: 10px; font-size: 16px; }
+#site .top span { white-space: nowrap; }
+#site .bar { height: 9px; margin: 5px 0 9px; border-radius: 5px; background: #4b3a2b; overflow: hidden; }
+#site .bar i { display: block; height: 100%; border-radius: inherit; background: #e8923a; transform-origin: left; }
+#site .stuff { display: flex; align-items: center; gap: 7px; margin: 0 0 10px; padding: 4px 8px; border: 1px solid #4b3b2e; border-radius: 9px; }
+#site .stuff.short { border: 1.5px dashed #ffb870; }
+#site .stuff .pic { width: 26px; height: 26px; }
+#site .stuff small { font-size: 12px; color: #cbb39c; }
+#site p { margin: 4px 0; }
+#site .next { margin-top: 7px; padding-top: 7px; border-top: 1px solid #4b3b2e; }
+#site .next + .bar { margin-top: 7px; }
+#site .main { width: 100%; margin-top: 4px; }
+#site .row .main { width: auto; margin: 0; }
+#site .row { display: flex; gap: 7px; }
+#site button { padding: 7px 13px; border: 1px solid #5d4a3a; border-radius: 10px; background: #372a20; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+#site button:hover:not(:disabled) { filter: brightness(1.15); }
+#site button:focus-visible { outline: 2px solid #ffb870; outline-offset: 2px; }
+#site .main { flex: 1; border-color: #e8923a; background: #e8923a; color: #2a1406; }
+#site button:disabled { opacity: .55; cursor: default; }
+:lang(th) #site { font-family: Mali, sans-serif; }

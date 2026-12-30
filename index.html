@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- The browser itself enforces this: the page can reach its own files and Twitch, nothing else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data: https://id.twitch.tv https://api.twitch.tv wss://eventsub.wss.twitch.tv wss://*.eventsub.wss.twitch.tv; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Mocha</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-loader="Build/Mocha.loader.js" data-data="Build/Mocha.data.unityweb" data-framework="Build/Mocha.framework.js.unityweb" data-code="Build/Mocha.wasm.unityweb" data-version="0.1.0">
+<main id="play">
+<canvas id="stage" tabindex="-1" aria-label="Mocha the dog"></canvas>
+<section id="info" hidden>
+  <div class="top">
+    <b id="level">1</b>
+    <div>
+      <div class="name"><span id="title"></span><i class="pic own"></i></div>
+      <div class="track"><i id="bar"></i></div>
+    </div>
+  </div>
+  <div id="news"></div>
+</section>
+<div id="over"><p id="wish"></p><p id="tag"></p><p id="bubble" aria-live="polite"></p></div>
+<svg id="edit" preserveAspectRatio="none" hidden></svg>
+</main>
+<p id="notice" hidden><b>Mocha could not load.</b> Check the internet connection, then refresh this page.</p>
+<button id="gear" type="button">Open Mocha's panel</button>
+<iframe id="sheet" title="Mocha's control panel" hidden></iframe>
+<script type="module" src="app.js"></script>
+</body>
+</html>

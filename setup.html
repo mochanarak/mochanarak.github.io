@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- How to put Mocha into OBS. It never goes online and does not run Mocha. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Mocha</title>
+<link rel="stylesheet" href="setup.css">
+</head>
+<body>
+<header><span id="face"></span><h1 id="title"></h1><div id="lang"></div></header>
+<nav id="steps"></nav>
+<main>
+  <section id="player">
+    <div id="film" role="img"><div id="world"></div><p id="caption" aria-hidden="true"></p></div>
+    <div id="controls"><button id="play" type="button"></button><input id="time" type="range" min="0" max="1000" value="0"></div>
+  </section>
+  <section id="todo" tabindex="-1"></section>
+</main>
+<script type="module" src="setup.js"></script>
+</body>
+</html>

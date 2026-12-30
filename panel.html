@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- The panel itself never goes online. Only Mocha's page talks to Twitch. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Mocha's panel</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<!-- Only when the panel is pinned as a low bar at the top of OBS: see glance.js -->
+<div id="low"></div>
+<div id="menu">
+<header>
+  <span id="face"></span>
+  <div class="who"><b id="dog">Mocha</b><span id="status">Looking for Mocha</span></div>
+  <div id="purse"></div>
+  <button id="close" type="button" aria-label="Close the panel" hidden>&#x2715;</button>
+</header>
+<nav id="tabs" role="tablist" aria-label="Mocha's panel"></nav>
+<main id="view" role="tabpanel" tabindex="-1"></main>
+<div id="toast" role="status" hidden></div>
+</div>
+<!-- Only when the menu stands alone and is wide enough: the stream, live. Boxes are dropped here. -->
+<div id="side"><div id="play"><canvas id="live"></canvas><iframe class="hud" id="info" title="" tabindex="-1" aria-hidden="true"></iframe><iframe class="hud" id="over" title="" tabindex="-1" aria-hidden="true"></iframe><svg id="edit" preserveAspectRatio="none" hidden></svg></div></div>
+<dialog id="ask"></dialog>
+<script type="module" src="panel.js"></script>
+</body>
+</html>

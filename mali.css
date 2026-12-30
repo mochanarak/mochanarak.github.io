@@ -1,0 +1,7 @@
+/* Mali by Cadson Demak, free to use and share: mali-license.txt. Part of the game, so nothing is loaded from anywhere else. */
+@font-face { font-family: Mali; font-weight: 400; src: url(mali-400.woff2); font-display: block; unicode-range: U+0-FF, U+2000-206F, U+2212; }
+@font-face { font-family: Mali; font-weight: 600; src: url(mali-600.woff2); font-display: block; unicode-range: U+0-FF, U+2000-206F, U+2212; }
+@font-face { font-family: Mali; font-weight: 700; src: url(mali-700.woff2); font-display: block; unicode-range: U+0-FF, U+2000-206F, U+2212; }
+@font-face { font-family: Mali; font-weight: 400; src: url(mali-400-thai.woff2); font-display: block; unicode-range: U+E01-E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: Mali; font-weight: 600; src: url(mali-600-thai.woff2); font-display: block; unicode-range: U+E01-E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: Mali; font-weight: 700; src: url(mali-700-thai.woff2); font-display: block; unicode-range: U+E01-E5B, U+200C-200D, U+25CC; }
