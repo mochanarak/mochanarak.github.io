@@ -13,7 +13,7 @@ import { Place } from './place.js';
 import { Queue } from './queue.js';
 import { pack } from './mirror.js';
 import { Rate } from './rate.js';
-import REWARDS, { GONE } from './rewards.js';
+import REWARDS, { GONE, titleNow } from './rewards.js';
 import { Save, fromCode, toCode } from './save.js';
 import { foreman } from './site.js';
 import { Twitch, terms, termsOf } from './twitch.js';
@@ -70,7 +70,7 @@ const petting = new Petting({ touch(people) {
 const twitch = new Twitch({
   clientId: fake ? 'fake-client' : config.clientId, list: REWARDS, gone: GONE,
   ...(fake && { key: 'mocha.practice', at: { id: location.origin + '/oauth2', api: location.origin + '/helix', socket: `ws://${here}/ws`, trusts: u => u.startsWith(`ws://${here}/`) } }),
-  available: kind => !REWARD[kind] || game.available(kind),
+  available: kind => !REWARD[kind] || game.available(kind), titleNow: kind => titleNow(kind, game.site),
   onRedeem: r => {
     if (r.kind === 'pet') { petting.add(r); return true; }
     if (r.kind === 'build' && r.self) { note(say('This reward is for your viewers. Use your material instead. You got your points back.', 'Reward นี้ให้คนดูช่วย ส่วนคุณใช้วัสดุสร้างได้เลย คืนแต้มให้แล้ว')); return false; }
@@ -356,7 +356,7 @@ function offer() {
 /** Some rewards come and go with the game: his bowls, cleaning, sport with a thing he owns. */
 let seeing = '';
 function sync() {
-  const now = REWARDS.filter(r => r.when && game.available(r.id)).map(r => r.id).join();
+  const now = REWARDS.filter(r => r.when && game.available(r.id)).map(r => r.id + titleNow(r.id, game.site)).join();
   if (now !== seeing && twitch.awake) twitch.setAwake(true);
   seeing = now;
 }
@@ -653,12 +653,12 @@ const wishes = {
   /** His rewards on Twitch still have the names of the other language. Names the streamer made up stay. */
   async rename() {
     let ok = true;
-    for (const [r, w] of renaming()) ok = await twitch.change(r.id, { title: w.title, prompt: w.prompt }) && !twitch.why && ok;
+    for (const [r, w] of renaming()) ok = await twitch.change(r.id, { title: titleNow(w.id, game.site) || w.title, prompt: w.prompt }) && !twitch.why && ok;
     ok ? note(say('His rewards have their new names on Twitch.', 'เปลี่ยนชื่อ Reward บน Twitch แล้ว')) : sorry();
     post();
   },
 };
-const renaming = () => [...twitch.mine.values()].map(r => [r, REWARD[twitch.kindOf(r)]]).filter(([r, w]) => w && r.title !== w.title && w.names.includes(r.title));
+const renaming = () => [...twitch.mine.values()].map(r => [r, REWARD[twitch.kindOf(r)]]).filter(([r, w]) => w && !w.own.includes(r.title) && w.names.includes(r.title));
 /** Another game takes the place of this one: from a backup, or a new one. This one is kept, so there is always a way back. */
 /** For trying things out on this computer: bones, tickets, material, a level, a new day, what the next box brings, everything there is. */
 function cheat(what, n = 1) {

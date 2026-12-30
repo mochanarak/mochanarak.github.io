@@ -30,7 +30,7 @@ const TH = {
 export const BUILD = { Hurdle: 8, Scale: 8, House: 14, Trampoline: 15, Treadmill: 18, Campfire: 18, Pool: 24, FeedTray: 6, Feeder: 18, WaterTray: 6, BerryBush: 18, Wheel: 35 };
 export const pieces = id => BUILD[id] ?? 0;
 
-const make = (slot, rows) => rows.map(([id, name, rare]) => ({ id, name: say(name, TH[id].replace('|', '\u200b').replace('+', '\u2060')), slot, rare }));
+const make = (slot, rows) => rows.map(([id, name, rare]) => { const names = [name, TH[id].replace('|', '\u200b').replace('+', '\u2060')]; return { id, name: say(...names), names, slot, rare }; });
 const ITEMS = [
   ...make('head', [
     ['PartyHat', 'Party Hat', 0], ['Beanie', 'Cosy Beanie', 0], ['Bow', 'Big Pink Bow', 0], ['StrawHat', 'Straw Hat', 0],

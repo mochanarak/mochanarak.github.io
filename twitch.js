@@ -38,14 +38,15 @@ export const termsOf = r => {
 export class Twitch {
   /** list: Mocha's rewards, gone: the ones he used to have (rewards.js).  onState({name, ...}): off | code | connecting | live | problem.
    *  onRedeem({redemption, reward, kind, id, name, cost, self}): false gives the points back.  onRewards(): something about his rewards is new.
-   *  available(kind): should viewers see this reward at the moment? */
-  constructor({ clientId, list = [], gone = [], onState, onRedeem, onRewards = () => {}, available = () => true, store = globalThis.localStorage, at = TWITCH, key = 'mocha.twitch', second = 1000 }) {
-    Object.assign(this, { clientId, list, gone, onState, onRedeem, onRewards, available, store, at, key, second });
+   *  available(kind): should viewers see this reward at the moment?  titleNow(kind): what it should be called at the moment, '' if that never changes. */
+  constructor({ clientId, list = [], gone = [], onState, onRedeem, onRewards = () => {}, available = () => true, titleNow = () => '', store = globalThis.localStorage, at = TWITCH, key = 'mocha.twitch', second = 1000 }) {
+    Object.assign(this, { clientId, list, gone, onState, onRedeem, onRewards, available, titleNow, store, at, key, second });
     this.mine = new Map();                            // rewards Mocha made: id -> what Twitch says about it
     this.kinds = this.read(key + '.rewards') ?? {};   // id on Twitch -> id in rewards.js, so the streamer can rename them
     this.awake = null;                                // null: still loading. true: the game runs, rewards on. false: rewards off
     this.turning = Promise.resolve();
     this.seen = new Set();
+    this.taken = new Set();                           // titles that Twitch did not take, because the streamer has a reward with that name
     this.run = 0;                                     // goes up on every login or logout, so old loops know to stop
     this.tries = 0;
   }
@@ -275,6 +276,7 @@ export class Twitch {
       const r = this.list.find(x => x.id === this.kindOf(w));
       if (r?.cooldownWas && termsOf(w).cooldown === r.cooldownWas) this.change(w.id, terms({ cooldown: r.cooldown }));
       if (r?.promptWas?.includes(w.prompt)) this.change(w.id, { prompt: r.prompt });
+      if (r?.colorWas && w.background_color?.toUpperCase() === r.colorWas) this.change(w.id, { background_color: r.color });
     }
     this.store.setItem?.(this.key + '.rewards', JSON.stringify(this.kinds));
     this.onRewards();
@@ -318,15 +320,32 @@ export class Twitch {
 
   async turnAll(on) {
     const show = r => on && this.available(this.kindOf(r));                        // "Clean Up After Mocha" only makes sense when there is a mess
-    const todo = [...this.mine.values()].filter(r => (show(r) ? asleep(r) : r.is_enabled));
-    const ok = await Promise.all(todo.map(r => this.change(r.id, show(r) ? ON : ASLEEP)));
+    const todo = [...this.mine.values()].map(r => [r.id, { ...((show(r) ? asleep(r) : r.is_enabled) && (show(r) ? ON : ASLEEP)), ...(show(r) && this.retitle(r)) }]).filter(([, to]) => Object.keys(to).length);
+    const ok = await Promise.all(todo.map(x => this.present(...x)));
     clearTimeout(this.again);
     if (ok.includes(false) && this.ws) this.again = setTimeout(() => this.setAwake(this.awake), 30 * this.second);
   }
 
+  /** Its new title, if it has one. Not when the streamer has made up a name, or has switched it off. */
+  retitle(r) {
+    const kind = this.kindOf(r), title = this.titleNow(kind);
+    return title && title !== r.title && !this.taken.has(title) && (r.is_enabled || r.is_paused) && this.list.find(x => x.id === kind)?.names.includes(r.title) ? { title } : null;
+  }
+
+  /** Like change. But viewers get to see it in any case, if need be under its old title. */
+  async present(id, to) {
+    const { title, ...rest } = to;
+    if (!title) return this.change(id, to);
+    const r = await this.patch(id, to);
+    if (r.status !== 400) return this.took(id, r);
+    this.taken.add(title);
+    return !Object.keys(rest).length || this.change(id, rest);
+  }
+
   /** Returns false if it did not work but may work later. */
-  async change(id, to) {
-    const r = await this.api('PATCH', REWARDS, { id }, to).catch(() => ({ status: 0 }));
+  async change(id, to) { return this.took(id, await this.patch(id, to)); }
+  patch(id, to) { return this.api('PATCH', REWARDS, { id }, to).catch(() => ({ status: 0 })); }
+  took(id, r) {
     this.why = r.ok ? '' : r.body?.message ?? say('no answer', 'ไม่ตอบกลับ');
     if (r.ok) this.mine.set(id, r.body.data[0]);
     else if (r.status === 403 || r.status === 404) this.mine.delete(id);       // the streamer deleted it on Twitch
