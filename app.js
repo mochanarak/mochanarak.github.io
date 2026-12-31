@@ -214,6 +214,7 @@ window.addEventListener('mocha', ({ detail }) => {
     job.over = true;
     if (job.pieces && job.site === game.site?.id) game.craft(job.pieces);
     game.finish(job.id, people, job.site);
+    if (job.id === 'clean') send('Mess', game.data.poop);      // the streamer has swept: only viewers can clean up, so it is back
     twitch.settle(people, true);
     job.people = [];                                  // they had their turn. What follows is his own surprise: only if nobody waits, and a new level has its own joy
     const theirs = people.length || job.test || job.pieces || MEALS[job.id];
@@ -364,7 +365,19 @@ function sync() {
   seeing = now;
 }
 
+function said({ added, failed }) {
+  note((added ? say(`Added ${added === 1 ? 'one reward' : added + ' rewards'}. `, `เพิ่มแล้ว ${added} Reward `) : '') + (failed.length ? say(`Twitch did not take ${failed.length === 1 ? failed[0].title : failed.length}: ${failed[0].why}.`, `Twitch ไม่รับ ${failed.length === 1 ? `"${failed[0].title}"` : `${failed.length} รายการ`}: ${failed[0].why}`) : say('Viewers can redeem now.', 'ผู้ชมแลกได้เลย')), { bad: !!failed.length });
+}
+
+/** A reward comes to the channel by itself as soon as he can do it. The streamer only has to switch off what they do not like. */
+async function supply() {
+  if (state.name !== 'live') return;
+  const done = await twitch.supply(REWARDS.filter(r => !r.gear || game.has(r.gear)));
+  if (done && (done.added || done.failed.length)) said(done);
+}
+
 setInterval(() => {
+  if (leader && loaded === 2) supply();
   if (!leader || loaded < 2 || away) return;
   game.tick();
   hud.tick();
@@ -542,22 +555,12 @@ const wishes = {
     twitch.settle([...queue.clear(), ...petting.clear()], false);
     try { await twitch.logout({ removeRewards: remove }); note(say('Disconnected. Waiting viewers got their points back.', 'ยกเลิกการเชื่อมต่อแล้ว คนที่รออยู่ได้แต้มคืนครบ')); } catch (e) { sorry(e); twitch.start(); }
   },
-  async add(ids) {
-    try {
-      const { added, failed } = await twitch.addRewards(REWARDS.filter(r => ids.includes(r.id)));
-      note((added ? say(`Added ${added === 1 ? 'one reward' : added + ' rewards'}. `, `เพิ่มแล้ว ${added} Reward `) : '') + (failed.length ? say(`Twitch did not take ${failed.length === 1 ? failed[0].title : failed.length}: ${failed[0].why}.`, `Twitch ไม่รับ ${failed.length === 1 ? `"${failed[0].title}"` : `${failed.length} รายการ`}: ${failed[0].why}`) : say('Viewers can redeem now.', 'ผู้ชมแลกได้เลย')), { bad: !!failed.length });
-    } catch (e) { sorry(e); }
-  },
+  async add(ids) { try { said(await twitch.addRewards(REWARDS.filter(r => ids.includes(r.id)))); } catch (e) { sorry(e); } },
   async turn(kind, on) { const r = twitch.find(kind); if (r && !await twitch.turn(r.id, on)) sorry(); },
   async edit(kind, to) {
     const r = twitch.find(kind);
     if (r) note(await twitch.change(r.id, terms(to)) ? say('Saved on Twitch.', 'บันทึกบน Twitch แล้ว') : say(`Twitch did not take that: ${twitch.why}.`, `Twitch ไม่รับค่านี้: ${twitch.why}`), { bad: !!twitch.why });
     post();
-  },
-  async prices(times) {
-    let ok = true;
-    for (const r of REWARDS) { const w = twitch.find(r.id); if (w) ok = await twitch.change(w.id, { cost: Math.max(1, Math.round(r.cost * times)) }) && ok; }
-    ok ? note(say('New prices are on Twitch.', 'ราคาใหม่ขึ้นบน Twitch แล้ว')) : sorry();
   },
   test(id) { if (id === 'pet') petting.add(); else if (queue.jobs.length < 5) { queue.jobs.push({ id, people: [], test: true }); queue.next(); } },
   mess() { if (game.data.poop < 3) queue.add('poop'); },

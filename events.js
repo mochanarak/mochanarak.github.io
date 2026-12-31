@@ -14,12 +14,13 @@ const EVENTS = [
   { id: 'royal',  icon: 'trophy', name: 'Royal Week',        days: 7, up: ['Crown', 'Golden', 'Cape', 'BowlGold', 'FloorRug'] },
   { id: 'cosy',   icon: 'leaf', name: 'Cosy Days',         days: 7, up: ['Campfire', 'House', 'FloorLeaves', 'Scarf', 'Cocoa'] },
   { id: 'sky',    icon: 'rainbow', name: 'Above the Clouds',  days: 7, up: ['FloorRainbow', 'AngelWings', 'Cloud', 'Halo', 'BeeWings'] },
-  { id: 'beach',  icon: 'umbrella', name: 'Beach Week',        days: 7, up: ['Shell', 'Shades', 'Lei', 'FloorSand', 'BeachBall'] },
   { id: 'party',  icon: 'balloon', name: 'Party Week',        days: 7, up: ['FloorDisco', 'Headphones', 'HeartGlasses', 'PartyHat', 'Sign'] },
   { id: 'garden', icon: 'tulip', name: 'Spring Garden',     days: 7, up: ['FloorFlowers', 'FloorPond', 'FlowerCrown', 'Petals', 'Plant'] },
   { id: 'hot',    icon: 'flame', name: 'Hot Stuff',         days: 7, up: ['FloorLava', 'Cape', 'Shades', 'BowlRamen', 'Bandana'] },
   { id: 'sport',  icon: 'dumbbell', name: 'Sports Week',       days: 7, up: ['Treadmill', 'Pool', 'Trampoline', 'JumpRope', 'Hurdle'] },
+  { id: 'beach',  icon: 'umbrella', name: 'Beach Week',        days: 7, up: ['Shell', 'Shades', 'Lei', 'FloorSand', 'BeachBall'] },
 
+  { id: 'beach',  icon: 'umbrella', name: 'Beach Week',        from: '2026-12-31', days: 7, up: ['Shell', 'Shades', 'Lei', 'FloorSand', 'BeachBall'] },      // the very first event. Then the turns above begin
   { id: 'winter', icon: 'snowflake', name: 'Winter Wonderland', from: '12-18', days: 16, up: ['FloorSnow', 'SantaHat', 'Snow', 'Scarf', 'Campfire'] },
   { id: 'love',   icon: 'heart', name: 'Sweethearts',       from: '02-07', days: 9,  up: ['HeartGlasses', 'Strawberry', 'FloorCake', 'Hearts', 'Bow'] },
   { id: 'spooky', icon: 'pumpkin', name: 'Spooky Week',       from: '10-24', days: 9,  up: ['WitchHat', 'Midnight', 'FloorLava', 'FloorLeaves'] },
@@ -31,6 +32,7 @@ const TH = {
 if (thai) for (const e of EVENTS) e.name = TH[e.id] ?? e.name;                         // an event you add works without a Thai name
 export default EVENTS;
 
+const TURNS = [2027, 0, 7];                                                           // the first in the list began its turn on this day (0 is January)
 const DAY = 864e5;
 const count = (y, m, d) => Math.round(Date.UTC(y, m, d) / DAY);                       // days, without summer time getting in the way
 
@@ -45,7 +47,7 @@ export function eventAt(t, list = EVENTS, peek = true) {
   if (!e) {
     const turns = list.filter(x => !x.from), round = turns.reduce((sum, x) => sum + x.days, 0);
     if (!round) return null;
-    first = today - today % round;
+    first = today - ((today - count(...TURNS)) % round + round) % round;
     for (e of turns) { if (today < first + e.days) break; first += e.days; }
   }
   const last = Math.min(first + e.days, ...dated.map(x => x.first).filter(x => x > today)), then = new Date(last * DAY);

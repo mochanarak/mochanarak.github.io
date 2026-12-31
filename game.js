@@ -366,9 +366,8 @@ export class Game {
     people = this.real(people);
     const t = this.now(), d = this.data, r = REWARD[id], sport = r?.group === 'gym', host = id === 'eat' ? d.viewers[d.bowls.feed[0]] : null;
     this.playing = false;
-    if (r && !people.length && !d.set.cheat) {               // the streamer's own, a test, or his material: it was nice to look at. Only a mess is really gone
+    if (r && !people.length && !d.set.cheat) {               // the streamer's own, a test, or his material: it was nice to look at, and a mess comes back
       if (!this.asleep) this.napAt = t + this.between(...B.napAfter) * MINUTE;
-      if (id === 'clean' && d.poop) d.poop--;
       this.feel();
       this.tell('change');
       return;
@@ -528,17 +527,17 @@ export class Game {
   /** How many boxes he can open right now. pay: 'bones' or 'ticket' */
   can(pay = 'bones') { return pay === 'ticket' ? this.data.tickets : Math.floor(this.data.bones / B.boxPrice); }
 
-  /** Opens a box. Bones: most have only salt in them, or some material. A ticket: always an item, from the best box.
+  /** Opens a box. Bones: most have only salt in them, or some material. A ticket: always an item, from the best box. It never brings the promised legendary thing and does not count for it, only luck does.
    *  Returns {kind, pay, id, rare, item, isNew, bones, set}, for a salty one {kind, pay, id, rare: -1, salt, stuff}, or null when there is nothing to pay with. */
   open(pay = 'bones') {
     const d = this.data, best = B.boxes.length - 1;
     if (!this.can(pay)) return null;
     // the promise: he never waits longer than this for something epic or legendary, and then the box shows it too
-    const { least, luck } = this, gold = pay === 'ticket';
+    const { luck } = this, gold = pay === 'ticket', least = gold ? 0 : this.least;
     if (gold) d.tickets--; else { d.bones -= B.boxPrice; d.salted = false; }
     d.pulls++;
     d.sinceEpic++;
-    d.sinceLegend++;
+    if (!gold) d.sinceLegend++;
     if (!gold && this.random() >= luck) { d.sinceItem++; return { kind: 0, pay, rare: -1, ...this.salty(luck) }; }
     if (!gold) d.sinceItem = 0;
     const kind = gold || least ? best : this.draw(B.boxes.map(b => b.chance)), rare = this.draw(B.boxes[kind].odds, least), { all, up } = this.pool(rare);

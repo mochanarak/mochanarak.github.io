@@ -88,6 +88,8 @@ export class Twitch {
     } catch { if (run === this.run) this.problem('offline'); }
   }
 
+  refused = new Set();
+
   /** Stops waiting for a code. Goes back to the working connection if there was one. */
   cancel() { this.run++; this.close(); return this.start(); }
 
@@ -102,6 +104,7 @@ export class Twitch {
         await this.sweep(id);                         // first: Twitch keeps the points of whatever waits on a deleted reward
         if (removeRewards) await this.api('DELETE', REWARDS, { id });
       }
+      if (removeRewards) this.remember([]);
     } catch (e) { if (removeRewards) throw e; }
     this.token = null;
     this.mine.clear();
@@ -295,6 +298,8 @@ export class Twitch {
       if (r?.colorWas && w.background_color?.toUpperCase() === r.colorWas) this.change(w.id, { background_color: r.color });
     }
     this.store.setItem?.(this.key + '.rewards', JSON.stringify(this.kinds));
+    const had = this.given, has = [...this.mine.values()].map(r => this.kindOf(r)).filter(x => x && !had.includes(x));
+    if (has.length) this.remember([...had, ...new Set(has)]);
     this.onRewards();
   }
 
@@ -320,12 +325,35 @@ export class Twitch {
         prompt: w.prompt, background_color: w.color, ...terms(w),
       });
       if (r.ok) { out.added++; for (const n of r.body.data) { this.mine.set(n.id, n); this.kinds[n.id] = w.id; } }
-      else out.failed.push({ title: w.title, why: r.body.message || 'error ' + r.status });
+      else out.failed.push({ id: w.id, title: w.title, why: r.body.message || 'error ' + r.status, status: r.status });
     }
     this.store.setItem?.(this.key + '.rewards', JSON.stringify(this.kinds));
     this.onRewards();
     if (this.awake !== null) await this.setAwake(this.awake);
     return out;
+  }
+
+  /** Which kinds this channel has had before. */
+  get given() { try { return JSON.parse(this.store.getItem(this.key + '.given'))?.[this.me.user_id] ?? []; } catch { return []; } }
+  remember(kinds) {
+    let all = {};
+    try { all = JSON.parse(this.store.getItem(this.key + '.given')) ?? {}; } catch { /* a new list */ }
+    this.store.setItem?.(this.key + '.given', JSON.stringify({ ...all, [this.me.user_id]: kinds }));
+  }
+
+  /** Puts new rewards on the channel by itself, each one once. What the streamer switched off stays off, and what they deleted on Twitch does not come back. Returns like addRewards, or null when there was nothing to do. */
+  async supply(list) {
+    if (this.supplying || !this.awake || Date.now() < (this.supplyAt ?? 0)) return null;
+    const { run } = this, miss = () => { const had = this.given; return list.filter(w => !had.includes(w.id) && !this.find(w.id) && !this.refused.has(this.me.user_id + w.id)); };
+    if (!miss().length) return null;
+    this.supplying = true;
+    try {
+      const out = await this.addRewards(miss());
+      if (run !== this.run) return null;
+      this.remember([...new Set([...this.given, ...[...this.mine.values()].map(r => this.kindOf(r)).filter(Boolean)])]);
+      for (const f of out.failed) if (!f.status || f.status === 400 || f.status === 403) this.refused.add(this.me.user_id + f.id); else this.supplyAt = Date.now() + 60 * this.second;       // refused: not again before the next start
+      return out;
+    } catch { this.supplyAt = Date.now() + 60 * this.second; return null; } finally { this.supplying = false; }
   }
 
   /** The game runs, or it does not. His rewards follow: viewers only see them while it does. */

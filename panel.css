@@ -342,3 +342,5 @@ dialog::backdrop { background: #2a140673; }
 @media (max-width: 330px) { :lang(th) #tabs button { font-size: 12px; } :lang(th) .event li { font-size: 10px; } :lang(th) .event h2 { flex-wrap: wrap; row-gap: 0; } }
 :lang(th) .event li { font-size: 11px; }
 :lang(th) .item > span:not(.pic, .tail), :lang(th) .event li > span:nth-child(2) { min-height: 3.1em; }
+.row:empty { display: none; }
+.version { margin: 4px 0 8px; text-align: center; font-size: 12px; opacity: 0.6; }

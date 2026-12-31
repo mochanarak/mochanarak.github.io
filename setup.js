@@ -53,12 +53,12 @@ const STEPS = [
     { text: say('Twitch only asks about Channel Points. Press Authorize.', 'Twitch จะถามแค่เรื่อง Channel Points กด Authorize'), at: [583, 431], on: ['pinned', 'panel'], panel: 'live' },
     { text: say('Back in OBS, the window says it is connected.', 'กลับมาที่ OBS หน้าต่างจะขึ้นว่าเชื่อมต่อแล้ว'), look: [330, 260, 1.45] },
   ], note: say('Mocha needs Channel Points. You do not have them yet? Open your Twitch Creator Dashboard > Monetization > Setup and finish step 1.', 'มอคค่าต้องใช้ Channel Points ถ้ายังไม่มี ไปที่ Twitch Creator Dashboard > Monetization > Setup แล้วทำขั้นที่ 1 ให้เสร็จ') },
-  { name: say('Add his rewards and try one', 'เพิ่ม Reward แล้วลองเลย'), start: { on: ['pinned', 'panel'], win: true, panel: 'live' }, beats: [
-    { text: say('Press the orange button to add his rewards to your channel.', 'กดปุ่มสีส้ม เพื่อเพิ่ม Reward ลงช่องของคุณ'), at: inPanel(...say([97, 241], [114, 238])), look: [420, 330, 1.35], panel: 'added' },
-    { text: say('On the Rewards page, press Test next to Pet Mocha.', 'ในหน้า Rewards กด ทดสอบ ข้าง ลูบมอคค่า'), at: inPanel(...say([228, 304], [259, 323])), pet: true },
+  { name: say('Try a reward', 'ลอง Reward'), start: { on: ['pinned', 'panel'], win: true, panel: 'live' }, beats: [
+    { text: say('Mocha has added his rewards to your channel by himself. Open the Rewards page to see them.', 'มอคค่าเพิ่ม Reward ลงช่องให้เองแล้ว กดหน้า Rewards เพื่อดู'), at: inPanel(...say([270, 77], [272, 84])), look: [420, 330, 1.35], panel: 'added' },
+    { text: say('On the Rewards page, press Test next to Pet Mocha.', 'ในหน้า Rewards กด ทดสอบ ข้าง ลูบมอคค่า'), at: inPanel(...say([228, 242], [259, 262])), pet: true },
     { text: say('A hand pets him? Then everything works!', 'มีมือมาลูบมอคค่าไหม ถ้ามีก็ใช้ได้แล้ว!'), look: [750, 430, 1.75] },
     { text: say('Done? Close the window with X. The bar stays, and Mocha keeps playing on your stream.', 'เสร็จแล้วกด X ปิดหน้าต่างได้เลย แถบยังอยู่ และมอคค่ายังเล่นบนสตรีมต่อ'), at: CLOSE, look: [700, 200, 1.2], on: ['pinned'] },
-  ], note: say('Your viewers can redeem his rewards now. They show while Mocha runs, and hide when you close OBS.', 'คนดูแลก Reward ได้แล้ว Reward จะเปิดตอนมอคค่าทำงาน และซ่อนตอนปิด OBS') },
+  ], note: say('Your viewers can redeem his rewards now. Switch off what you do not want on the Rewards page. They show while Mocha runs, and hide when you close OBS.', 'คนดูแลก Reward ได้แล้ว อันไหนไม่อยากได้ปิดได้ในหน้า Rewards Reward จะเปิดตอนมอคค่าทำงาน และซ่อนตอนปิด OBS') },
 ];
 
 // ------------------------------------------------------------------ the film: everything on screen follows from the step and the time

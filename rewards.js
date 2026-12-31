@@ -16,32 +16,32 @@ const BROWN = '#6F4327', WAS = { build: '#C98F5A', care: '#F2A65A', fun: '#F2A65
 const REWARDS = [
   // care: cheap, for everybody, all the time
   // petting never waits in line, see petting.js. That is why it has no cooldown. cooldownWas: what it used to be, a channel that still has it gets the new one. promptWas: the same for the text
-  { id: 'pet',     group: 'care', title: 'Pet Mocha',              cost: 40,   hearts: 8,   cooldown: 0,   cooldownWas: 5, play: 'pet', wish: 'some petting', prompt: 'Head, back or bottom, all at the same time if you like. It never interrupts him, not even when he sleeps.',
+  { id: 'pet',     group: 'care', title: 'Pet Mocha',              cost: 200,  hearts: 8,   cooldown: 0,   cooldownWas: 5, play: 'pet', wish: 'some petting', prompt: 'Head, back or bottom, all at the same time if you like. It never interrupts him, not even when he sleeps.',
     promptWas: ['หัว หลัง หรือก้น ลูบพร้อมกันกี่คนก็ได้ ไม่ขัดจังหวะน้องเลย หลับอยู่ก็ลูบได้'] },
-  { id: 'water',   group: 'care', title: 'Give Mocha Water',       cost: 50,   hearts: 10,  cooldown: 10,  play: 'water',   prompt: 'Fills his bowl. He drinks whenever he is thirsty.', when: 'bowl',
+  { id: 'water',   group: 'care', title: 'Give Mocha Water',       cost: 250,  hearts: 10,  cooldown: 10,  play: 'water',   prompt: 'Fills his bowl. He drinks whenever he is thirsty.', when: 'bowl',
     promptWas: ['เติมชามน้ำไว้ หิวน้ำเมื่อไหร่เดี๋ยวน้องเดินมาดื่มเอง'] },
-  { id: 'feed',    group: 'care', title: 'Feed Mocha',             cost: 70,   hearts: 14,  cooldown: 10,  play: 'feed',    prompt: 'Fills his bowl. He eats whenever he is hungry. What goes in must come out.', when: 'bowl',
+  { id: 'feed',    group: 'care', title: 'Feed Mocha',             cost: 350,  hearts: 14,  cooldown: 10,  play: 'feed',    prompt: 'Fills his bowl. He eats whenever he is hungry. What goes in must come out.', when: 'bowl',
     promptWas: ['เติมชามข้าวไว้ หิวเมื่อไหร่เดี๋ยวน้องเดินมากินเอง กินแล้วเดี๋ยวก็ต้องออกมานะ'] },
-  { id: 'veg',     group: 'care', title: 'Crunchy Veggies for Mocha', cost: 110, hearts: 32, cooldown: 30, play: 'veg',    wish: 'something crunchy', prompt: 'Lettuce, cabbage or cucumber: his favourites in the whole world. Crunch! And hardly any calories.' },
-  { id: 'lick',    group: 'care', title: 'Lick Treat for Mocha',   cost: 120,  hearts: 32,  cooldown: 30,  play: 'lick',    wish: 'a lick treat', prompt: 'Straight out of the tube. A little filling, too.',
+  { id: 'veg',     group: 'care', title: 'Crunchy Veggies for Mocha', cost: 550, hearts: 32, cooldown: 30, play: 'veg',    wish: 'something crunchy', prompt: 'Lettuce, cabbage or cucumber: his favourites in the whole world. Crunch! And hardly any calories.' },
+  { id: 'lick',    group: 'care', title: 'Lick Treat for Mocha',   cost: 600, hearts: 32,  cooldown: 30,  play: 'lick',    wish: 'a lick treat', prompt: 'Straight out of the tube. A little filling, too.',
     promptWas: ['His favourite in the whole world. A little filling, too.', 'ของโปรดอันดับหนึ่งของน้อง ฟินสุด ๆ แถมอิ่มขึ้นนิดนึงด้วย'] },
-  { id: 'ball',    group: 'care', title: 'Throw a Ball for Mocha', cost: 80,   hearts: 16,  cooldown: 10,  play: 'ball',    wish: 'a ball game',  burn: 0.015, prompt: 'He runs, he catches, he brings it back. Usually. Good for his tummy, too.' },
-  { id: 'clean',   group: 'care', title: 'Clean Up After Mocha',   cost: 30,   hearts: 15,  cooldown: 5,   play: 'clean',   prompt: 'Mocha left something on the floor. Somebody has to.', when: 'mess' },
-  { id: 'brush',   group: 'care', title: 'Brush Mocha',            cost: 100,  hearts: 20,  cooldown: 20,  play: 'brush',   wish: 'a good brush', prompt: 'So fluffy. So shiny.' },
+  { id: 'ball',    group: 'care', title: 'Throw a Ball for Mocha', cost: 400,  hearts: 16,  cooldown: 10,  play: 'ball',    wish: 'a ball game',  burn: 0.015, prompt: 'He runs, he catches, he brings it back. Usually. Good for his tummy, too.' },
+  { id: 'clean',   group: 'care', title: 'Clean Up After Mocha',   cost: 150,  hearts: 15,  cooldown: 5,   play: 'clean',   prompt: 'Mocha left something on the floor. Somebody has to.', when: 'mess' },
+  { id: 'brush',   group: 'care', title: 'Brush Mocha',            cost: 500, hearts: 20,  cooldown: 20,  play: 'brush',   wish: 'a good brush', prompt: 'So fluffy. So shiny.' },
 
   // fun: something to save up for
-  { id: 'treat',   group: 'fun',  title: 'Fancy Steak for Mocha',  cost: 250,  hearts: 55,  cooldown: 60,  play: 'treat',   prompt: 'Medium rare, on a silver plate.' },
+  { id: 'treat',   group: 'fun',  title: 'Fancy Steak for Mocha',  cost: 1250, hearts: 55,  cooldown: 60,  play: 'treat',   prompt: 'Medium rare, on a silver plate.' },
 
   // building: while one of the big things from his boxes stands there unfinished. Viewers bring a piece each, the streamer uses material for it instead
-  { id: 'build',   group: 'build', title: 'Help Mocha Build',      cost: 500,  hearts: 105, cooldown: 0,   play: 'build',   when: 'build', prompt: 'Something big is going up on his floor. One piece each, all of you together.' },
+  { id: 'build',   group: 'build', title: 'Help Mocha Build',      cost: 2500, hearts: 105, cooldown: 0,   play: 'build',   when: 'build', prompt: 'Something big is going up on his floor. One piece each, all of you together.' },
 
   // sport: each one comes with a thing out of a box, built by viewers. Until then nobody sees it
-  { id: 'hurdles', group: 'gym',  title: 'Hurdle Race for Mocha',  cost: 100,  hearts: 22,  cooldown: 30,  play: 'gym:Hurdle',     gear: 'Hurdle',     when: 'gear', burn: 0.03, wish: 'a hurdle race',   prompt: 'Run, jump, run, jump. Every hurdle makes his tummy a little smaller.' },
-  { id: 'rope',    group: 'gym',  title: 'Jump Rope with Mocha',   cost: 110,  hearts: 24,  cooldown: 30,  play: 'gym:JumpRope',   gear: 'JumpRope',   when: 'gear', burn: 0.035, wish: 'to jump rope',    prompt: 'Hop, hop, hop, and the tummy goes along.' },
-  { id: 'bounce',  group: 'gym',  title: 'Trampoline for Mocha',   cost: 130,  hearts: 28,  cooldown: 30,  play: 'gym:Trampoline', gear: 'Trampoline', when: 'gear', burn: 0.035, tall: true, wish: 'the trampoline', prompt: 'Boing. Higher. Boing!' },
-  { id: 'run',     group: 'gym',  title: 'Treadmill for Mocha',    cost: 140,  hearts: 30,  cooldown: 30,  play: 'gym:Treadmill',  gear: 'Treadmill',  when: 'gear', burn: 0.045, wish: 'the treadmill',   prompt: 'He runs and runs and stays where he is.' },
-  { id: 'swim',    group: 'gym',  title: 'Swimming with Mocha',    cost: 160,  hearts: 36,  cooldown: 30,  play: 'gym:Pool',       gear: 'Pool',       when: 'gear', burn: 0.05, wish: 'a swim',          prompt: 'Doggy paddle, the original.' },
-  { id: 'wheel',   group: 'gym',  title: 'Giant Wheel for Mocha',  cost: 200,  hearts: 46,  cooldown: 60,  play: 'gym:Wheel',      gear: 'Wheel',      when: 'gear', burn: 0.065, tall: true, wish: 'the giant wheel', prompt: 'Like a hamster, only much fluffier.' },
+  { id: 'hurdles', group: 'gym',  title: 'Hurdle Race for Mocha',  cost: 500, hearts: 22,  cooldown: 30,  play: 'gym:Hurdle',     gear: 'Hurdle',     when: 'gear', burn: 0.03, wish: 'a hurdle race',   prompt: 'Run, jump, run, jump. Every hurdle makes his tummy a little smaller.' },
+  { id: 'rope',    group: 'gym',  title: 'Jump Rope with Mocha',   cost: 550, hearts: 24,  cooldown: 30,  play: 'gym:JumpRope',   gear: 'JumpRope',   when: 'gear', burn: 0.035, wish: 'to jump rope',    prompt: 'Hop, hop, hop, and the tummy goes along.' },
+  { id: 'bounce',  group: 'gym',  title: 'Trampoline for Mocha',   cost: 650, hearts: 28,  cooldown: 30,  play: 'gym:Trampoline', gear: 'Trampoline', when: 'gear', burn: 0.035, tall: true, wish: 'the trampoline', prompt: 'Boing. Higher. Boing!' },
+  { id: 'run',     group: 'gym',  title: 'Treadmill for Mocha',    cost: 700, hearts: 30,  cooldown: 30,  play: 'gym:Treadmill',  gear: 'Treadmill',  when: 'gear', burn: 0.045, wish: 'the treadmill',   prompt: 'He runs and runs and stays where he is.' },
+  { id: 'swim',    group: 'gym',  title: 'Swimming with Mocha',    cost: 800, hearts: 36,  cooldown: 30,  play: 'gym:Pool',       gear: 'Pool',       when: 'gear', burn: 0.05, wish: 'a swim',          prompt: 'Doggy paddle, the original.' },
+  { id: 'wheel',   group: 'gym',  title: 'Giant Wheel for Mocha',  cost: 1000, hearts: 46,  cooldown: 60,  play: 'gym:Wheel',      gear: 'Wheel',      when: 'gear', burn: 0.065, tall: true, wish: 'the giant wheel', prompt: 'Like a hamster, only much fluffier.' },
 ];
 
 // wish comes after "Mocha อยาก".

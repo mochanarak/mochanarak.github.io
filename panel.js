@@ -15,6 +15,7 @@ import { Place } from './place.js';
 import { RATES } from './rate.js';
 import REWARDS from './rewards.js';
 import { foreman, material, tools } from './site.js';
+import VERSION from './version.js';
 import { THINGS, carry, pickable } from './things.js';
 import { $, button, el, extra, gains, icon, names, number, picture, plus, row, svg, units } from './ui.js';
 
@@ -30,6 +31,7 @@ const many = (n, one, more = one + 's') => `${number(n)} ${n === 1 ? one : more}
 
 let s = null, missed = 0, tab = big && options.get('tab') === 'boxes' ? 'boxes' : 'home', key = '', busy = false, dragging = false;
 let got = null, unfolded = '', placing = false, code = '', seek = false;      // seek: show what is being built
+let debugging = false;                                      // the Debug card: Alt + C shows and hides it
 const open = new Set(['debug']);                            // <details> that stay open when the page is drawn again
 
 // ------------------------------------------------------------------ messages from Mocha's page
@@ -91,7 +93,7 @@ function render(force) {
   [$('status').textContent, $('status').className] = status();
   $('purse').replaceChildren(...(s ? [['bones', s.game.bones, say('bones', 'กระดูก')], ['ticket', s.game.tickets, say('golden tickets', 'ตั๋วทอง')]].map(([id, n, name]) => el('span', { title: name, 'aria-label': `${number(n)} ${name}` }, extra(id), number(n))) : []));
   $('tabs').replaceChildren(...Object.entries(TABS).map(([id, name]) => button(name, () => go(id), id === tab ? 'on' : '', {
-    role: 'tab', 'aria-selected': String(id === tab), 'data-news': String(!!s && (id === 'home' && s.game.gift && s.counts || id === 'boxes' && s.can.bones + s.can.ticket > 0 || id === 'rewards' && s.rewards.length > 0 && unlocked().length > 0)) })));
+    role: 'tab', 'aria-selected': String(id === tab), 'data-news': String(!!s && (id === 'home' && s.game.gift && s.counts || id === 'boxes' && s.can.bones + s.can.ticket > 0)) })));
   const at = view.scrollTop, focus = on?.dataset?.key, held = view.contains(on) && on.dataset.move;
   view.replaceChildren(...[s ? views[tab]() : lost()].flat(3).filter(Boolean));
   view.scrollTop = at;
@@ -161,7 +163,6 @@ const views = {
   home() {
     const g = s.game, next = g.level + 1, t = s.twitch, out = [];
     if (t.name !== 'live') out.push(connect(t));
-    else if (!s.rewards.length) out.push(card(say('Last step: add his rewards', 'ขั้นสุดท้าย: เพิ่ม Reward ของมอค'), el('p', {}, say('Then your viewers have something to redeem. You can change prices or switch any of them off later.', 'คนดูจะได้มีอะไรให้แลก เปลี่ยนราคาหรือปิดอันไหนทีหลังก็ได้')), row(...adders())));
     out.push(card(null, el('div', { className: 'level' }, el('b', {}, g.level), el('div', {}, el('h2', {}, titleOf(g.level), null), bar(g.hearts / g.need, say('Hearts for the next level', 'หัวใจสำหรับ Level ถัดไป')), el('div', { className: 'brings' }, el('span', {}, say(`Level ${next}`, `ถึง Level ${next}`)), brings({ bones: B.levelBones(next), ticket: +B.levelTicket(next) }))))));
     if (g.gift) {
       const day = (g.days - 1) % B.giftBones.length;
@@ -175,11 +176,11 @@ const views = {
       g.poop && ['poop', `× ${g.poop}`],
       s.wish && ['thought', [icon(ICON[s.wish.id]), REWARD[s.wish.id].wish]],
     ].filter(Boolean);
-    if (now.length) out.push(card(say('Right now', 'ตอนนี้'), el('ul', { className: 'lines' }, ...now.map(([i, x]) => el('li', {}, icon(i), x)))));
+    if (debugging && now.length) out.push(card(say('Right now', 'ตอนนี้'), el('ul', { className: 'lines' }, ...now.map(([i, x]) => el('li', {}, icon(i), x)))));
     // how he feels, in numbers. Only the streamer sees this
     const feels = (id, name, x, note, ...tries) => el('li', {}, icon(id), el('div', {}, el('span', {}, name, el('b', {}, note)), x === null ? null : bar(x, name)), ...tries.map(([t, ...what]) => button(t, () => send('debug', ...what), 'tiny', { 'data-key': `debug ${id} ${t}` })));
     const { round: [slim, ball], least } = B.weight, part = x => Math.round(x * 100) + ' %';
-    out.push(fold('debug', 'Debug', el('ul', { className: 'feels' },
+    if (debugging) out.push(fold('debug', 'Debug', el('ul', { className: 'feels' },
       feels('food', say('Full', 'ความอิ่ม'), g.belly.feed, part(g.belly.feed), [say('Hungry', 'หิว'), 'feed', B.hungryAt], [say('Full', 'อิ่ม'), 'feed', 1]),
       feels('drop', say('Not thirsty', 'ความชุ่มคอ'), g.belly.water, part(g.belly.water), [say('Thirsty', 'หิวน้ำ'), 'water', B.hungryAt], [say('Full', 'อิ่ม'), 'water', 1]),
       feels('bolt', say('Energy', 'แรง'), 1 - g.tired, part(1 - g.tired), [say('Tired', 'เหนื่อย'), 'tired', 1], [say('Fresh', 'สดชื่น'), 'tired', 0]),
@@ -279,10 +280,8 @@ const views = {
         !live ? null : m ? toggle(m.title, m.on, on => send('turn', r.id, on)) : button(say('Add', 'เพิ่ม'), () => send('add', [r.id]), 'tiny main'),
         wide && m ? form(r, m) : null);
     };
-    const times = el('select', { 'aria-label': say('All prices', 'ราคาทั้งหมด') }, ...[[0.5, say('Half price', 'ครึ่งราคา')], [1, say('Normal prices (about 5 to 50 viewers)', 'ราคาปกติ (คนดู 5 ถึง 50 คน)')], [2, say('Double', '2 เท่า')], [5, say('5 times (hundreds of viewers)', '5 เท่า (คนดูหลักร้อย)')], [10, say('10 times (thousands)', '10 เท่า (หลักพัน)')]].map(([v, t]) => el('option', { value: v, selected: v === 1 }, t)));
     return [
-      live ? card([say(`${s.rewards.filter(r => offers().some(o => o.id === r.kind)).length} of ${offers().length} rewards are on your channel`, `มี ${s.rewards.filter(r => offers().some(o => o.id === r.kind)).length} จาก ${offers().length} Reward บนช่อง`), tip(say('Viewers see his rewards as long as Mocha runs. When you close him they disappear, and waiting viewers get their points back.', 'Reward จะขึ้นตลอดที่มอคค่าทำงานอยู่ ปิดมอคค่าเมื่อไหร่ก็หายไปเอง คนที่รออยู่ได้แต้มคืน'), say('What you redeem yourself plays too, but only your viewers move his game forward.', 'ที่คุณแลกเอง มอคก็เล่นด้วย แต่จะคืบหน้าได้ต้องให้แชตช่วย'))], row(...adders(), s.other ? button(say('Use the English names', 'เปลี่ยนชื่อเป็นภาษาไทย'), () => send('rename')) : null),
-        s.rewards.length ? el('div', { className: 'copy' }, times, button(say('Set prices', 'ตั้งราคา'), () => send('prices', +times.value))) : null)
+      live ? card([say(`${s.rewards.filter(r => offers().some(o => o.id === r.kind)).length} of ${offers().length} rewards are on your channel`, `มี ${s.rewards.filter(r => offers().some(o => o.id === r.kind)).length} จาก ${offers().length} Reward บนช่อง`), tip(say('Viewers see his rewards as long as Mocha runs. When you close him they disappear, and waiting viewers get their points back.', 'Reward จะขึ้นตลอดที่มอคค่าทำงานอยู่ ปิดมอคค่าเมื่อไหร่ก็หายไปเอง คนที่รออยู่ได้แต้มคืน'), say('What you redeem yourself plays too, but only your viewers move his game forward.', 'ที่คุณแลกเอง มอคก็เล่นด้วย แต่จะคืบหน้าได้ต้องให้แชตช่วย'))], row(...adders(), s.other ? button(say('Use the English names', 'เปลี่ยนชื่อเป็นภาษาไทย'), () => send('rename')) : null))
         : card([say('Connect Twitch first', 'เชื่อมต่อ Twitch ก่อน'), tip(say('Then you can add these to your channel. Testing them works right now.', 'แล้วค่อยเพิ่มพวกนี้ลงช่อง ตอนนี้กดทดสอบได้เลย'))], row(button(say('Connect', 'เชื่อมต่อ'), () => go('home'), 'main'))),
       ...[['care', say('Care', 'ดูแลมอค')], ['fun', say('Fun', 'สนุก ๆ')], ['build', [say('Building', 'สร้างของ'), tip(say('Put down something that is not finished, and viewers can help: one piece for each redemption.', 'วางของที่ยังสร้างไม่เสร็จไว้ แล้วคนดูช่วยสร้างได้ แลกหนึ่งครั้งต่อหนึ่งชิ้น'))]], ['gym', [say('Sport', 'ออกกำลังกาย'), tip(say('Each thing for sport brings a reward along once it is built. It burns fat.', 'เครื่องออกกำลังกายทุกชิ้นสร้างเสร็จแล้วปลดล็อก Reward ใหม่ ช่วยให้มอคพุงยุบ'))]]].map(([g, name]) => [name, offers().filter(r => r.group === g)]).filter(([, l]) => l.length).map(([name, l]) => card(name, el('ul', { className: 'rewards' }, ...l.map(line)))),
       s.game.set.poop && (!live || s.rewards.some(r => r.kind === 'clean' && r.on)) ? card([say('His own ideas', 'มอคคิดเอง'), tip(say('Every now and then Mocha leaves a mess that viewers can clean up.', 'บางทีมอคค่าก็อึไว้ ให้คนดูช่วยเก็บ'))], row(button(say('Test a mess', 'ลองให้มอคอึ'), () => send('mess')))) : null,
@@ -344,6 +343,7 @@ const views = {
         fold('restore', say('Bring back an older game', 'กู้คืนเกมเก่า'), s.old ? el('p', {}, say(`The game before your last reset or backup, level ${s.old}: `, `เกมก่อนรีเซ็ตหรือกู้คืนครั้งล่าสุด Level ${s.old}: `), button(say('Bring it back', 'กู้คืน'), () => send('undo'), 'tiny')) : null, restorer()),
         row(button(say('Reset all progress', 'รีเซ็ตทั้งหมด'), reset, 'danger'))),
       t.name === 'live' ? card('Twitch', el('p', {}, say(`Connected to ${t.channel}.`, `เชื่อมต่อกับ ${t.channel}`)), row(button(say('Disconnect', 'ยกเลิกการเชื่อมต่อ'), leave))) : null,
+      el('p', { className: 'version' }, 'v' + VERSION),
     ];
   },
 };
@@ -365,7 +365,6 @@ const secret = () => el('span', { className: 'secret', title: say('Not found yet
 /** The rewards he can offer now. Those for sport stay a secret until he has the thing for it, found and built. */
 const offers = () => REWARDS.filter(r => !r.gear || s.game.items[r.gear] && !s.plans.includes(r.gear));
 /** Found in a box, but not on the channel yet. */
-const unlocked = () => offers().filter(r => r.gear && !s.rewards.some(w => w.kind === r.id));
 const adders = () => {
   const have = s.rewards.map(r => r.kind), miss = offers().filter(r => !have.includes(r.id)), n = miss.length;
   return n ? [button(have.length ? say(`Add the last ${n}`, `เพิ่มอีก ${n} อันที่เหลือ`) : say(`Add his ${n} rewards`, `เพิ่ม Reward ทั้ง ${n} อัน`), () => send('add', miss.map(r => r.id)), 'main')] : [];
@@ -472,8 +471,7 @@ function results() {
       const i = ITEM[g.id], plan = s.plans.includes(g.id), on = plan ? s.site?.id === g.id : s.game.worn.includes(g.id), text = about(g.id, s.game.items);
       return el('li', { className: 'c' + i.rare }, picture(g.id), el('div', {}, el('b', {}, i.name), el('small', {}, RARE[i.rare], g.isNew ? (plan ? say(', a new plan', ' แบบแปลนใหม่') : say(', new', ' ของใหม่')) : say(', again', ' ซ้ำ'), ' ', ...gains(g))), button(plan ? (on ? say('Put down', 'วางแล้ว') : say('Put it down', 'วางเลย')) : on ? say('In use', 'ใช้อยู่') : say('Use it', 'ใช้เลย'), () => on || send('wear', g.id), 'tiny', { disabled: on }),
         text.length ? el('span', { className: 'pop', 'aria-hidden': 'true' }, ...text.map(t => el('span', {}, t))) : null);
-    }), more('wood', say('Material', 'วัสดุ'), stuff), more('salt', say('Salt', 'เกลือ'), salt)), ...REWARDS.filter(r => got.some(g => g.isNew && g.id === r.gear) && !s.plans.includes(r.gear)).map(r => el('p', { className: 'unlock' }, icon(r.gear), el('span', {}, say('New reward: ', 'ปลดล็อก Reward: '), el('b', {}, r.title)),
-      s.twitch.name === 'live' && unlocked().includes(r) ? button(say('Add', 'เพิ่ม'), () => send('add', [r.id]), 'tiny main') : null)),
+    }), more('wood', say('Material', 'วัสดุ'), stuff), more('salt', say('Salt', 'เกลือ'), salt)), ...REWARDS.filter(r => got.some(g => g.isNew && g.id === r.gear) && !s.plans.includes(r.gear)).map(r => el('p', { className: 'unlock' }, icon(r.gear), el('span', {}, say('New reward: ', 'ปลดล็อก Reward: '), el('b', {}, r.title)))),
     ...got.filter(g => g.set).map(g => el('p', {}, extra('ticket'), say(` Collection complete: ${g.set}. You got a golden ticket!`, ` สะสมครบชุด: ${g.set} ได้ตั๋วทอง 1 ใบ!`))));
 }
 
@@ -617,6 +615,13 @@ document.addEventListener('pointermove', m => { if (hand && !dragging && !yard.c
 document.addEventListener('pointerdown', m => { if (hand && !yard.contains(m.target) && !m.target.closest('.box')) put(false); }, true);
 for (const d of new Set([document, yard.ownerDocument])) d.addEventListener('keydown', k => {
   if (k.key === 'Escape') put(false);
+  if (k.code === 'KeyC' && k.altKey && !k.ctrlKey && !k.metaKey && !k.repeat) {        // not Ctrl: AltGr is Ctrl + Alt
+    k.preventDefault();
+    debugging = !debugging;
+    if (debugging) go('home');
+    render(true);
+    if (debugging) view.querySelector('.feels')?.closest('details')?.scrollIntoView({ block: 'nearest' });
+  }
   const way = placing && (k.ctrlKey || k.metaKey) && !k.altKey && !k.target.matches?.('input:not([type=range]), textarea') && { KeyZ: k.shiftKey ? 1 : -1, KeyY: 1 }[k.code];        // the place of the key: with a Thai keyboard it is another letter
   if (way) { k.preventDefault(); send('step', way); }
 });
