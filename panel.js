@@ -181,6 +181,7 @@ const views = {
     // how he feels, in numbers. Only the streamer sees this
     const feels = (id, name, x, note, ...tries) => el('li', {}, icon(id), el('div', {}, el('span', {}, name, el('b', {}, note)), x === null ? null : bar(x, name)), ...tries.map(([t, ...what]) => button(t, () => send('debug', ...what), 'tiny', { 'data-key': `debug ${id} ${t}` })));
     const { round: [slim, ball], least } = B.weight, part = x => Math.round(x * 100) + ' %';
+    if (debugging) out.push(card(say('Rate-up for everybody', 'Rate up ของทุกคน'), row(el('a', { className: 'button main', href: 'events.html' + (fake ? '?fake' : ''), target: '_blank', rel: 'noopener' }, say('Plan events', 'จัด Event')))));
     if (debugging) out.push(fold('debug', 'Debug', el('ul', { className: 'feels' },
       feels('food', say('Full', 'ความอิ่ม'), g.belly.feed, part(g.belly.feed), [say('Hungry', 'หิว'), 'feed', B.hungryAt], [say('Full', 'อิ่ม'), 'feed', 1]),
       feels('drop', say('Not thirsty', 'ความชุ่มคอ'), g.belly.water, part(g.belly.water), [say('Thirsty', 'หิวน้ำ'), 'water', B.hungryAt], [say('Full', 'อิ่ม'), 'water', 1]),

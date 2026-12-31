@@ -2,7 +2,7 @@
 // Nothing in here ever takes anything away: hearts, levels, bones and items only go up.
 import B from './balance.js';
 import BOARDS from './boards.js';
-import { eventAt } from './events.js';
+import { eventAt, plan } from './events.js';
 import { modern, sound } from './floor.js';
 import { say } from './lang.js';
 import ITEMS, { ALL, BUILD, GREW, ONE, RARE, SETS, UPGRADES, pieces } from './items.js';
@@ -123,6 +123,14 @@ export class Game {
   between(a, b) { return a + (b - a) * this.random(); }
   pick(list) { return list[Math.floor(this.random() * list.length)]; }
   dayOf(t) { const d = new Date(t + (B.dayZone - B.dayStarts) * 3600e3); return `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}-${d.getUTCDate()}`; }
+
+  /** The plan for all streamers has changed. */
+  replan(list) {
+    plan(list);
+    const was = this.event;
+    this.event = eventAt(this.now());
+    this.tell(was?.id + was?.up !== this.event?.id + this.event?.up ? 'event' : 'change', this.event);
+  }
 
   // ---------------------------------------------------------------- time
   /** Once a second, and only while Mocha can really play. */

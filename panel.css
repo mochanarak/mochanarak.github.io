@@ -347,3 +347,23 @@ dialog::backdrop { background: #2a140673; }
 .shot { display: flex; align-items: center; gap: 6px; }
 .shot .row { margin: 10px 0 0; }
 .shot .tip { margin-top: 10px; }
+
+/* events.html: the rate-up events of all streamers */
+.planner #view { max-width: 560px; margin: 0 auto; }
+.planner label { display: block; margin: 0 0 10px; font-weight: 700; }
+.planner label > * { margin-top: 4px; font-weight: 400; }
+.planner form { display: block; }
+.planner .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.planner form > .row { margin-top: 10px; }
+.planner form .event { background: none; }
+.planner ol { margin: 0 0 12px; padding-left: 20px; }
+.planner ol li { margin: 0 0 10px; }
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 5px; margin: 10px 0; }
+.planner .picks button { padding: 3px; opacity: .5; }
+.planner .picks button[aria-pressed=true] { opacity: 1; border-color: var(--fur); box-shadow: 0 0 0 2px var(--fur); }
+.picks .pic { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+.plans li { display: flex; align-items: center; gap: 10px; }
+.plans li + li { margin-top: 8px; }
+.plans .pic { flex: none; width: 34px; height: 34px; }
+.plans div { flex: 1; min-width: 0; }
+.plans small { display: block; }

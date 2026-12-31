@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<!-- Plans the rate-up events of all streamers. Only somebody with a key for Mocha's repository can change them. It reaches GitHub, nothing else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://api.github.com; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Rate up</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body class="planner">
+<main id="view"></main>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="planner.js"></script>
+</body>
+</html>

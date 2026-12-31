@@ -3,7 +3,7 @@
 // which never leaves the browser.
 import B from './balance.js';
 import config from './config.js';
-import { stillOpen } from './events.js';
+import { plan, stillOpen } from './events.js';
 import { forUnity, stage } from './floor.js';
 import { BOWLS, Game, ITEM, REWARD } from './game.js';
 import { Hud } from './hud.js';
@@ -43,6 +43,9 @@ if (thai) $('notice').replaceChildren(el('b', {}, 'โหลดมอคค่�
 
 // ------------------------------------------------------------------ the parts
 const save = new Save(mine + '.game'), channel = new BroadcastChannel(mine);
+const PLAN = mine + '.events';
+let known = '';
+try { known = localStorage.getItem(PLAN) ?? ''; plan(JSON.parse(known || '{}').events); } catch { /* the built-in events */ }
 const game = new Game({
   data: save.load(), tell: (what, x) => heard[what]?.(x),
   waiting: id => [queue.now, ...queue.jobs].reduce((n, j) => n + (j?.id === id && !j.over ? game.real(j.people).length + (j.pieces ?? 0) : 0), 0),
@@ -502,6 +505,21 @@ async function watch(more) {
   const at = { id: twitch.at.id, api: twitch.at.api }, token = JSON.stringify(twitch.token);
   if (state.name === 'live') (await helper)?.active?.postMessage({ lock, clientId: twitch.clientId, at, token, me: twitch.me, ...more });
 }
+/** The rate-up plan for all streamers, made with events.html. Without internet or without a plan he keeps what he knew. */
+async function planning() {
+  try {
+    const r = await fetch('events.json', { cache: 'no-cache' }), text = r.ok ? await r.text() : known;
+    if (text === known) return;
+    const { events } = JSON.parse(text);
+    if (!Array.isArray(events)) return;
+    game.replan(events);
+    known = text;
+    localStorage.setItem(PLAN, text);
+  } catch { /* the next time */ }
+}
+planning();
+setInterval(planning, 300e3);
+
 setInterval(() => leader && watch(), 120e3);
 
 // ------------------------------------------------------------------ Twitch
