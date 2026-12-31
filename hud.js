@@ -57,9 +57,9 @@ export class Hud {
     return HELLO;
   }
 
-  /** For trying it out: a ranking right now, a different one each time. Nobody is on it yet: with a name that is made up. */
-  award() {
-    const all = this.game.leaders(), b = BOARDS[this.shown = ((this.shown ?? -1) + 1) % BOARDS.length], { name, n } = all.find(x => x.id === b.id) ?? { name: ['Ploy', 'Beam', 'Mint', 'Tee'][this.shown % 4], n: 7 };
+  /** For trying it out: a ranking right now, this one or a different one each time. Nobody is on it yet: with a name that is made up. */
+  award(id) {
+    const at = BOARDS.findIndex(b => b.id === id), all = this.game.leaders(), b = BOARDS[this.shown = at < 0 ? ((this.shown ?? -1) + 1) % BOARDS.length : at], { name, n } = all.find(x => x.id === b.id) ?? { name: ['Ploy', 'Beam', 'Mint', 'Tee'][this.shown % 4], n: 7 };
     Object.assign(this, { flashing: 0, clock: NEWS_FOR, line: { icon: b.icon, small: b.title, big: this.name(name), end: b.unit && units(n, b.unit) } });
     this.card.className = '';
     this.write(this.line, true);

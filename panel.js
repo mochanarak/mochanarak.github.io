@@ -5,10 +5,10 @@ import B from './balance.js';
 import { big, openBig, remember } from './big.js';
 import { Clicks, typeOf } from './sound.js';
 import BOARDS from './boards.js';
-import { stillOpen, timeLeft } from './events.js';
+import EVENTS, { stillOpen, timeLeft } from './events.js';
 import { ITEM, REWARD, fresh, questText, titleOf } from './game.js';
 import { glance } from './glance.js';
-import ITEMS, { BUILD, RARE, SETS, SLOTS, UPGRADES, pieces } from './items.js';
+import ITEMS, { ALL, BUILD, RARE, SETS, SLOTS, UPGRADES, pieces } from './items.js';
 import { say, speak, thai } from './lang.js';
 import { stage } from './floor.js';
 import { Place } from './place.js';
@@ -91,7 +91,7 @@ function render(force) {
   [$('status').textContent, $('status').className] = status();
   $('purse').replaceChildren(...(s ? [['bones', s.game.bones, say('bones', 'กระดูก')], ['ticket', s.game.tickets, say('golden tickets', 'ตั๋วทอง')]].map(([id, n, name]) => el('span', { title: name, 'aria-label': `${number(n)} ${name}` }, extra(id), number(n))) : []));
   $('tabs').replaceChildren(...Object.entries(TABS).map(([id, name]) => button(name, () => go(id), id === tab ? 'on' : '', {
-    role: 'tab', 'aria-selected': String(id === tab), 'data-news': String(!!s && (id === 'home' && s.game.gift || id === 'boxes' && s.can.bones + s.can.ticket > 0 || id === 'rewards' && s.rewards.length > 0 && unlocked().length > 0)) })));
+    role: 'tab', 'aria-selected': String(id === tab), 'data-news': String(!!s && (id === 'home' && s.game.gift && s.counts || id === 'boxes' && s.can.bones + s.can.ticket > 0 || id === 'rewards' && s.rewards.length > 0 && unlocked().length > 0)) })));
   const at = view.scrollTop, focus = on?.dataset?.key, held = view.contains(on) && on.dataset.move;
   view.replaceChildren(...[s ? views[tab]() : lost()].flat(3).filter(Boolean));
   view.scrollTop = at;
@@ -117,9 +117,11 @@ const fps = n => n + '\u00a0FPS';
 const tip = (...text) => el('button', { type: 'button', className: 'tip', 'aria-label': text.filter(Boolean).join(' '), 'data-key': 'tip ' + text[0] }, '?', el('span', { 'aria-hidden': 'true' }, ...text.filter(Boolean).map(t => el('span', {}, t))));
 const bar = (x, label) => el('div', { className: 'bar', role: 'progressbar', 'aria-label': label, 'aria-valuenow': Math.round(x * 100) }, el('i', { css: { transform: `scaleX(${Math.min(1, x)})` } }));
 const list = (cls, items) => el('ul', { className: cls }, ...items.map(t => el('li', {}, t)));
+/** Long lists come as a function: they are only made while somebody looks at them. */
 function fold(id, title, ...kids) {
-  const d = el('details', { className: 'card', open: open.has(id) }, el('summary', {}, title), ...kids);
-  d.ontoggle = () => (d.open ? open.add(id) : open.delete(id));
+  const long = typeof kids[0] === 'function', was = open.has(id);
+  const d = el('details', { className: 'card', open: was }, el('summary', {}, title), ...(long ? (was ? [kids[0]()] : []) : kids));
+  d.ontoggle = () => { if (d.open === open.has(id)) return; d.open ? open.add(id) : open.delete(id); if (long) render(true); };
   return d;
 }
 function toggle(name, on, change, more = {}) {
@@ -164,7 +166,7 @@ const views = {
     if (g.gift) {
       const day = (g.days - 1) % B.giftBones.length;
       out.push(card([say("Today's gift from Mocha", 'ของขวัญวันนี้จากมอคค่า'), tip(say('One for every day you stream. Days off lose nothing.', 'สตรีมวันไหนได้วันนั้น วันหยุดก็ไม่เสียอะไร'))], el('ol', { className: 'week' }, ...B.giftBones.map((n, i) => el('li', { className: i < day ? 'had' : i === day ? 'now' : '' }, extra(n ? 'bones' : 'ticket'), n || 1))),
-        row(button(say('Take it', 'รับเลย'), () => send('gift'), 'main'))));
+        row(button(s.counts ? say('Take it', 'รับเลย') : say('Take it on stream', 'รับได้ตอนสตรีม'), () => send('gift'), 'main', { disabled: !s.counts }))));
     }
     if (s.can.bones + s.can.ticket) out.push(el('button', { type: 'button', className: 'card call', onclick: () => go('boxes') }, extra(s.can.ticket ? 'gold' : 'plain'), el('b', {}, say(`You can open ${many((s.can.bones + s.can.ticket), 'box', 'boxes')}`, `เปิดกล่องได้ ${(s.can.bones + s.can.ticket)} กล่อง`)), el('span', {}, say('Go', 'ไปเปิด'))));
     const now = [
@@ -185,8 +187,8 @@ const views = {
       feels('asleep', say('Sleep', 'การนอน'), s.asleep || s.comfy ? 1 : 0, s.asleep ? say('asleep', 'หลับอยู่') : s.comfy ? say('comfy, sleeps soon', 'สบายตัว ใกล้หลับแล้ว') : say('not comfy yet', 'ยังไม่สบายตัว'), [s.asleep ? say('Wake', 'ปลุก') : say('Sleep', 'ให้หลับ'), 'nap']),
       feels('trophy', say('Leaderboards', 'อันดับ'), null, `${s.leaders.length} / ${BOARDS.length}`, [say('Show one', 'แสดง'), 'board'])),
       small(say(`He goes to his bowls at ${part(B.hungryAt)}. Worn out he uses them up ${B.tiredNeeds} times as fast. He falls asleep when both are above ${part(B.comfyAt)} and he is rested.`, `ต่ำกว่า ${part(B.hungryAt)} มอคจะเดินไปที่ชาม ยิ่งเหนื่อยข้าวกับน้ำยิ่งลดเร็ว สูงสุด ${B.tiredNeeds} เท่า ส่วนจะหลับเมื่อข้าวกับน้ำเกิน ${part(B.comfyAt)} และหายเหนื่อยแล้ว`)),
-      // only on the computer where he is made: see cheats in app.js
-      s.cheats && el('ul', { className: 'feels cheats' },
+      el('ul', { className: 'toggles' }, el('li', {}, icon('clover'), el('div', {}, el('b', {}, say('Cheat', 'โหมดโกง')), tip(say('What you redeem counts like a viewer. Quests and the gift also count without a stream.', 'ที่คุณแลกเองนับเหมือนคนดู Quest กับของขวัญนับแม้ไม่ได้สตรีม'))), toggle(say('Cheat', 'โหมดโกง'), g.set.cheat, on => send('set', { cheat: on })))),
+      g.set.cheat && el('ul', { className: 'feels cheats' },
         feels('bones', say('Bones', 'กระดูก'), null, number(g.bones), ['+10', 'bones', 10], ['+100', 'bones', 100]),
         feels('ticket', say('Golden tickets', 'ตั๋วทอง'), null, number(g.tickets), ['+1', 'tickets', 1], ['+10', 'tickets', 10]),
         feels('wood', say('Material', 'วัสดุ'), null, number(g.stuff), ['+10', 'stuff', 10], ['+50', 'stuff', 50]),
@@ -194,8 +196,9 @@ const views = {
         feels('calendar', say('Day', 'วันที่'), null, number(g.days), [say('Next day', 'ข้ามวัน'), 'day']),
         feels('gold', say('Next box', 'กล่องถัดไป'), null, '', [RARE[2], 'epic'], [RARE[3], 'legend']),
         feels('clover', say('Items', 'ของ'), null, `${ITEMS.filter(i => g.items[i.id]).length} / ${ITEMS.length}`, [say('Get all', 'เอาครบ'), 'items'], [say('Build all', 'สร้างครบ'), 'built'])),
-      s.cheats && small(say('The lower part is only there on this computer, not for streamers on the web.', 'ส่วนล่างนี้มีเฉพาะบนเครื่องนี้ สตรีมเมอร์ที่เปิดผ่านเว็บจะไม่เห็น'))));
-    out.push(card([say("Today's quests", 'Quest วันนี้'), g.allDone && tip(say('Bonus quests keep coming as long as you stream.', 'ระหว่างสตรีมจะมี Quest โบนัสมาเรื่อย ๆ'))], el('ul', { className: 'quests' },
+      g.set.cheat && fold('every board', say(`All leaderboards (${BOARDS.length})`, `อันดับทั้งหมด (${BOARDS.length})`), everyBoard),
+      g.set.cheat && fold('every thing', say(`All items and material (${ALL.length})`, `ของและวัสดุทั้งหมด (${ALL.length})`), everyThing)));
+    out.push(card([say("Today's quests", 'Quest วันนี้'), !s.counts && el('small', { className: 'when' }, say('Only while you stream', 'นับตอนสตรีม')), g.allDone && tip(say('Bonus quests keep coming as long as you stream.', 'ระหว่างสตรีมจะมี Quest โบนัสมาเรื่อย ๆ'))], el('ul', { className: 'quests' },
       ...g.quests.map(q => el('li', { className: q.done ? 'done' : '' },
         el('span', {}, (q.bonus ? say('Bonus: ', 'โบนัส: ') : '') + questText(q)), brings(q.bonus ? { bones: B.bonusBones } : { bones: B.questBones, stuff: s.wanting && B.loot.quest }),
         bar(q.have / q.n, questText(q)), el('b', {}, q.done ? say('Done', 'สำเร็จ') : `${q.have} / ${q.n}`))),
@@ -230,10 +233,10 @@ const views = {
       box('bones', extra(plain.id), say('Mystery Box', 'กล่องสุ่ม'), B.boxPrice, s.can.bones ? ready(s.can.bones) : say(`${B.boxPrice - g.bones} more bones`, `ขาดอีก ${B.boxPrice - g.bones} ชิ้น`)),
       s.can.ticket ? box('ticket', extra(gold.id), gold.name, 1, ready(s.can.ticket)) : null);
     const event = s.event && el('section', { className: 'card event' },
-      el('h2', {}, icon(s.event.icon), s.event.name, tip(say('The numbers: how likely each one is in your next Mystery Box.', 'ตัวเลขคือโอกาสได้แต่ละชิ้นจากกล่องสุ่มกล่องถัดไป'), s.event.next && say(`Next: ${s.event.next}.`, `ถัดไป: ${s.event.next}`)), el('small', {}, stillOpen(s.event.until))),
+      el('h2', {}, icon(s.event.icon), s.event.name, el('small', {}, stillOpen(s.event.until))),
       el('ul', {}, ...s.event.up.map(([id, x]) => {
-        const { name, rare } = ITEM[id], found = !!g.items[id], text = [`${name}: ${RARE[rare]}`, say(`Chance ${chance(x)}`, `โอกาส ${chance(x)}`) + (found ? say(', you have it', ' มีแล้ว') : ''), ...about(id, g.items), BUILD[id] && !found && say('Comes as a plan. It has to be built first.', 'ออกมาเป็นแบบแปลน ต้องสร้างก่อนใช้')].filter(Boolean);
-        return el('li', { className: `c${rare} ${found ? 'found' : ''}`, tabIndex: 0, 'aria-label': text.join('. '), 'data-key': 'up ' + id }, picture(id), el('span', {}, (found ? '✓ ' : '') + name), el('b', {}, chance(x)), el('span', { className: 'pop', 'aria-hidden': 'true' }, ...text.map(t => el('span', {}, t))));
+        const { name, rare } = ITEM[id], found = !!g.items[id], text = [`${name}: ${RARE[rare]}`, ...about(id, g.items)];
+        return el('li', { className: `c${rare} ${found ? 'found' : ''}`, tabIndex: 0, 'aria-label': [...text, chance(x), found && say('you have it', 'มีแล้ว')].filter(Boolean).join('. '), 'data-key': 'up ' + id }, picture(id), el('span', {}, (found ? '✓ ' : '') + name), el('b', {}, chance(x)), el('span', { className: 'pop', 'aria-hidden': 'true' }, ...text.map(t => el('span', {}, t))));
       })));
     return [
       event,
@@ -252,7 +255,12 @@ const views = {
       ...workshop(), bowls(),
       card(say(`${have} of ${ITEMS.length} things found`, `เก็บได้ ${have} จาก ${ITEMS.length} ชิ้น`), bar(have / ITEMS.length, say('Collection', 'ของสะสม'))),
       ...Object.entries(SLOTS).filter(([slot]) => mine.some(i => i.slot === slot)).map(([slot, name]) => card([name, slot === 'floor' ? tip(['islands', 'full'].includes(g.set.ground) ? say('Nothing in use: grass.', 'ถ้าไม่เลือกจะเป็นพื้นหญ้า') : say('Settings > His floor decides how much of it one sees.', 'เลือกว่าจะเห็นพื้นแค่ไหนได้ที่ ตั้งค่า > พื้นของมอค')) : null], el('div', { className: 'grid' }, ...mine.filter(i => i.slot === slot).map(i => tile(i))))),
-      sets.length ? card([say('Collections', 'ชุดสะสม'), tip(say('Find all three and get a golden ticket.', 'เก็บครบสามชิ้น รับตั๋วทองเลย'))], el('ul', { className: 'sets' }, ...sets.map(c => el('li', { className: g.sets.includes(c.id) ? 'done' : '' }, el('b', {}, c.name), el('div', {}, ...c.items.map(i => (g.items[i] ? el('span', { title: ITEM[i].name }, picture(i)) : secret()))), g.sets.includes(c.id) ? say('Done', 'ครบแล้ว') : extra('ticket'))))) : null,
+      sets.length ? card(say('Collections', 'ชุดสะสม'), el('ul', { className: 'sets' }, ...sets.map(c => {
+        const done = g.sets.includes(c.id);
+        return el('li', { className: done ? 'done' : '' }, el('b', {}, c.name, el('span', {}, `${c.items.filter(i => g.items[i]).length} / ${c.items.length}`)),
+          el('div', {}, ...c.items.map(i => (g.items[i] ? el('span', { className: 'part', title: ITEM[i].name }, picture(i)) : secret()))),
+          el('div', { className: 'prize' }, el('small', {}, done ? say('Got it', 'รับแล้ว') : say('Reward', 'รางวัล')), brings({ ticket: 1 })));
+      }))) : null,
     ];
   },
 
@@ -356,7 +364,7 @@ const adders = () => {
 function connect(t) {
   const facts = () => [
     el('h3', {}, say('What Mocha can do', 'สิ่งที่มอคค่าทำได้')),
-    list('can', [say('Add his own rewards to your channel, and remove them again', 'เพิ่ม Reward ของตัวเองลงช่อง และลบออกได้'), say('Switch them on while he runs, and off when you close him', 'เปิด Reward ตอนมอคค่าทำงาน และปิดตอนคุณปิดมอคค่า'), say('See when a viewer redeems a reward, and their name', 'เห็นว่าใครแลก Reward อะไร'), say('Give points back if he misses one', 'คืนแต้มให้ถ้าพลาดไป')]),
+    list('can', [say('Add his own rewards to your channel, and remove them again', 'เพิ่ม Reward ของตัวเองลงช่อง และลบออกได้'), say('Switch them on while he runs, and off when you close him', 'เปิด Reward ตอนมอคค่าทำงาน และปิดตอนคุณปิดมอคค่า'), say('See when a viewer redeems a reward, and their name', 'เห็นว่าใครแลก Reward อะไร'), say('See whether your stream is on, like everybody can', 'เห็นว่าคุณกำลังสตรีมอยู่ไหม เหมือนที่ทุกคนเห็น'), say('Give points back if he misses one', 'คืนแต้มให้ถ้าพลาดไป')]),
     el('h3', {}, say('What Mocha cannot do', 'สิ่งที่มอคค่าทำไม่ได้')),
     list('cannot', [say('Change or delete rewards you made yourself. Twitch blocks it.', 'แก้หรือลบ Reward ที่คุณสร้างเอง Twitch ไม่อนุญาต'), say('See your password, email, earnings or messages', 'เห็นรหัสผ่าน อีเมล รายได้ หรือข้อความ'), say('Chat, post, ban, or change your stream', 'แชต โพสต์ แบน หรือแก้ไขสตรีม')]),
   ];
@@ -409,12 +417,37 @@ function workshop() {
   const c = card([site ? say('Under construction', 'กำลังสร้าง') : say('Material', 'วัสดุ'), tip(say('Material to build or upgrade things for Mocha.', 'วัสดุสำหรับสร้างหรืออัพเกรดสิ่งของให้มอค'))],
     site ? el('div', { className: 'site' }, picture(site.id), el('div', {}, el('b', {}, ITEM[site.id].name, el('span', {}, `${site.done} / ${site.all}`)), bar(site.done / site.all, ITEM[site.id].name),
       el('small', {}, site.helpers.length ? say(`Helped so far: ${names(site.helpers)}`, `คนที่ช่วยแล้ว: ${names(site.helpers)}`) : say('Nobody has helped yet', 'ยังไม่มีใครมาช่วย')))) : null,
-    material({ site, stuff: g.stuff }),
+    material({ site, stuff: g.stuff, using: s.using }),
     site ? tools(s, { craft: () => send('craft'), away: () => send('wear', site.id) }) : null,
     site && ask && s.twitch.name === 'live' ? row(button(say('Let viewers help: add the reward', 'ให้คนดูช่วยได้: เพิ่ม Reward'), () => send('add', ['build']))) : null,
     fake ? row(button('+3', () => send('help', 'stuff'), 'tiny', { 'data-key': 'help stuff' }), button(say('A viewer helps', 'คนดูมาช่วย'), () => send('help', 'build'), 'tiny', { 'data-key': 'help build' })) : null);
   c.classList.add('work');
   return [c];
+}
+
+/** Everything there is, with numbers: easy to say which one should go or change. Only while trying things out, or there would be no surprise left. */
+function everyBoard() {
+  const now = Object.fromEntries(s.leaders.map(b => [b.id, b]));
+  return el('ul', { className: 'every' }, ...BOARDS.map((b, i) => el('li', {}, el('i', {}, i + 1), icon(b.icon),
+    el('div', {}, el('b', {}, b.title), el('small', {}, now[b.id] ? [now[b.id].name, b.unit && units(now[b.id].n, b.unit)].filter(Boolean).join(' · ') : b.unit ? (b.unit.includes('#') ? b.unit.replace('#', '–') : '– ' + b.unit) : say('shows no number', 'ไม่โชว์ตัวเลข'))),
+    button(say('Show', 'แสดง'), () => send('debug', 'board', b.id), 'tiny', { 'data-key': 'show ' + b.id }))));
+}
+function everyThing() {
+  const g = s.game, { loot } = B, luck = x => (x < 1 ? Math.round(x * 100) + '%' : `+${x}`);
+  const line = (n, look, name, rare, text, act) => el('li', { className: rare === null ? '' : 'c' + rare }, el('i', {}, n), look, el('div', {}, el('b', {}, name), ...text.filter(Boolean).map(t => el('small', {}, t))), act);
+  let n = 0;
+  return el('ul', { className: 'every' },
+    line('', icon('wood'), say('Material', 'วัสดุ'), null, [
+      say(`From: a new item ${luck(loot.box)}, a double ${luck(loot.double)}, a quest ${luck(loot.quest)}, all three quests ${luck(loot.allDone)}, a bonus quest ${luck(loot.bonus)}, a granted wish ${luck(loot.wish)}. ${B.startLoot} at the start.`, `ได้จาก: ของใหม่ ${luck(loot.box)}, ของซ้ำ ${luck(loot.double)}, Quest ${luck(loot.quest)}, ครบสาม Quest ${luck(loot.allDone)}, Quest โบนัส ${luck(loot.bonus)}, ทำตามคำขอ ${luck(loot.wish)} เริ่มเกมมี ${B.startLoot}`),
+      say(`Everything together takes ${Object.values(BUILD).reduce((a, b) => a + b, 0)}.`, `สร้างครบทุกอย่างใช้ ${Object.values(BUILD).reduce((a, b) => a + b, 0)}`)], null),
+    ...ALL.flatMap((i, at) => {
+      const part = !!UPGRADES[i.slot], has = part || !!g.items[i.id], open = pieces(i.id) > (g.built[i.id] ?? 0), on = g.worn[i.slot] === i.id, set = SETS.find(c => c.items.includes(i.id)), when = EVENTS.filter(e => e.up.includes(i.id)).map(e => e.name);
+      const act = (text, ...what) => button(text, () => send(...what), 'tiny', { 'data-key': 'every ' + i.id });
+      return [i.slot !== ALL[at - 1]?.slot && el('h3', {}, SLOTS[i.slot] ?? say('His bowls', 'ชามของมอค')), line(++n, picture(i.id), i.name, i.rare, [
+        [RARE[i.rare], pieces(i.id) && say(`${pieces(i.id)} pieces to build`, `สร้าง ${pieces(i.id)} ชิ้น`), set && say(`collection ${set.name}`, `ชุด${set.name}`)].filter(Boolean).join(' · '),
+        ...about(i.id), when.length > 0 && say(`Events: ${when.join(', ')}`, `อีเวนต์: ${when.join(', ')}`)],
+        !has ? act(say('Get', 'เอา'), 'debug', 'item', i.id) : open ? act(say('Finish', 'สร้างเสร็จ'), 'debug', 'finish', i.id) : part ? el('small', {}, say('Done', 'เสร็จแล้ว')) : act(on ? say('Take off', 'เก็บ') : say('Use', 'ใช้'), 'wear', i.id))];
+    }).filter(Boolean));
 }
 
 function results() {

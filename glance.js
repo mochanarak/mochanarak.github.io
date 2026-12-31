@@ -23,7 +23,7 @@ export function facts(s) {
     quest && ['quest', 'scroll', questText(quest), `${quest.have} / ${quest.n}`],
     s.wish && ['wish', 'thought', say('His wish', 'คำขอ'), REWARD[s.wish.id].wish],
     s.site && ['site', 'hammer', ITEM[s.site.id].name, `${s.site.done} / ${s.site.all}`],
-    g.gift && ['gift', 'calendar', say("Today's gift", 'ของขวัญวันนี้'), say('Waiting for you', 'รอรับอยู่'), true],
+    g.gift && s.counts && ['gift', 'calendar', say("Today's gift", 'ของขวัญวันนี้'), say('Waiting for you', 'รอรับอยู่'), true],
   ].filter(Boolean);
 }
 

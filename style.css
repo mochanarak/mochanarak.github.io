@@ -14,7 +14,7 @@ body.green { background: #00b140; }
 
 /* ------------------------------------------------ the info card. Everything here grows with the height of the stream */
 /* Behind him and all of his things, but in front of the floor: that leaves this place free, see card() in app.js. */
-#info { position: absolute; width: 20.4em; padding: .7em .8em .75em; border-radius: 1.25em; background: var(--cream); box-shadow: 0 .25em 0 #3b241726; transition: background-color .3s; }
+#info { position: absolute; z-index: -1; width: 20.4em; padding: .7em .8em .75em; border-radius: 1.25em; background: var(--cream); box-shadow: 0 .25em 0 #3b241726; transition: background-color .3s; }
 #info b { font-weight: 800; }
 .top { display: flex; align-items: center; gap: .65em; }
 .top > div { flex: 1; min-width: 0; }

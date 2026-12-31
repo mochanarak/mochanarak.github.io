@@ -45,6 +45,7 @@ export const fresh = () => ({
   viewers: {}, hidden: [],
   set: {
     poop: true, boards: true, names: true, card: true,                       // the streamer's switches. Wishes, naps, quests, boxes and rate-up events are the game itself: always on
+    cheat: false,                                                                       // for trying things out: the streamer counts like a viewer, quests and the gift also count without a stream, and the panel has tools for everything
     loud: 0.6,                                                                          // the clicks of the streamer's own buttons, 0 to 1, see sound.js
     motion: 'smooth',                                                                   // how smoothly he moves: auto, light or smooth, see rate.js
     ground: 'islands',                                                                  // how much floor one sees: islands, paws or off
@@ -55,10 +56,11 @@ export const fresh = () => ({
 });
 
 export class Game {
-  /** waiting(id): how many viewers are in the queue with this reward.
+  /** waiting(id): how many viewers are in the queue with this reward. using(): how much material is in the queue, on its way into what is being built.
+   *  live: is the stream on? The page says so, see twitch.js.
    *  tell(what, detail): act (Mocha wants to do something himself), change, played, wish, need (his bowl is empty, or not any more), level, quest, quests, set (a collection is complete), built (viewers have finished something), tidy (the messes are gone), event (another rate-up), day */
-  constructor({ data, now = Date.now, random = Math.random, tell = () => {}, waiting = () => 0 } = {}) {
-    Object.assign(this, { now, random, tell, waiting });
+  constructor({ data, now = Date.now, random = Math.random, tell = () => {}, waiting = () => 0, using = () => 0, live = true } = {}) {
+    Object.assign(this, { now, random, tell, waiting, using, live });
     this.load(data);
   }
 
@@ -100,6 +102,11 @@ export class Game {
     this.tick();
     this.tell('change');
   }
+
+  /** Quests and the daily gift are for streams. */
+  get counts() { return this.live || this.data.set.cheat; }
+  /** Those who move his game forward: viewers. The streamer's points never run out, so what they redeem plays, and that is all. */
+  real(people) { return people.filter(p => !p.self || this.data.set.cheat); }
 
   between(a, b) { return a + (b - a) * this.random(); }
   pick(list) { return list[Math.floor(this.random() * list.length)]; }
@@ -240,7 +247,7 @@ export class Game {
   /** How many pieces the streamer can add with the material he has. Those that viewers have paid for already are theirs. */
   get usable() {
     const { site } = this;
-    return site ? Math.max(0, Math.min(site.all - site.done - this.waiting('build'), this.data.stuff)) : 0;
+    return site ? Math.max(0, Math.min(site.all - site.done - this.waiting('build'), this.data.stuff - this.using())) : 0;
   }
 
   /** Can this be built or used? What he has found, and the next step for each of his bowls. */
@@ -309,7 +316,7 @@ export class Game {
     const d = this.data, last = d.viewers[d.today.last];
     if (last) this.bump(last, 'last');
     if (d.today.people) d.crowd += (d.today.people - d.crowd) / 3;
-    Object.assign(d, { day: this.dayOf(t), days: d.days + 1, gift: true, quests: [], allDone: false, today: fresh().today });
+    Object.assign(d, { day: this.dayOf(t), days: d.days + !d.gift, gift: true, quests: [], allDone: false, today: fresh().today });
     while (d.quests.length < B.quests) { const q = this.makeQuest(); if (!q) break; d.quests.push(q); }
     this.tell('day');
   }
@@ -340,19 +347,25 @@ export class Game {
 
   /** Viewers pet him, whatever he is doing. That never waits, and never changes what he does. self: the streamer. He plays along with everything, but only chat moves the game forward. */
   pet(people = []) {
-    for (const p of people.filter(x => !x.self)) {
+    for (const p of this.real(people)) {
       this.score(REWARD.pet, p, p.cost ?? 0, this.now());
       if (this.asleep) this.bump(this.data.viewers[p.id], 'dream');
     }
     this.tell('change');
   }
 
-  /** The scene is over. people: [{id, name, cost}], or nobody when it was Mocha's own idea. site: what was built in it. */
+  /** The scene is over. people: [{id, name, cost}], or nobody when it was a test or Mocha's own idea. site: what was built in it. */
   finish(id, people = [], site) {
-    const all = people.length;
-    people = people.filter(p => !p.self);
+    people = this.real(people);
     const t = this.now(), d = this.data, r = REWARD[id], sport = r?.group === 'gym', host = id === 'eat' ? d.viewers[d.bowls.feed[0]] : null;
     this.playing = false;
+    if (r && !people.length && !d.set.cheat) {               // the streamer's own, a test, or his material: it was nice to look at. Only a mess is really gone
+      if (!this.asleep) this.napAt = t + this.between(...B.napAfter) * MINUTE;
+      if (id === 'clean' && d.poop) { d.poop--; this.messAt = t; }
+      this.feel();
+      this.tell('change');
+      return;
+    }
     if (id === 'poop') { if (!d.poop++) this.messAt = t; this.poopAt = t + this.between(...B.poopEvery) * MINUTE; }
     if (id === 'nap') { this.sulked = this.needs.length > 0; this.asleep = true; this.wakeAt = t + this.between(...B.napFor) * MINUTE; }
     else if (!this.asleep) this.napAt = t + this.between(...B.napAfter) * MINUTE;
@@ -375,7 +388,7 @@ export class Game {
       if (sport) { this.bump(v, 'gym'); this.count('gym', v); }
     }
     if (id === 'build') this.build(people, site);
-    for (let i = people.length ? all - people.length : all || 1; i > 0; i--) this.fill(id, '');       // from the streamer, a test, or his own idea
+    if (r && !people.length) this.fill(id, '');                // a test that counts
     if (id === 'clean') this.messAt = t;
     this.feel();
     this.tell('change');
@@ -387,7 +400,7 @@ export class Game {
     if (this.asleep || !can.length) return '';
     const how = this.pick(can);
     this.lately = [how, ...this.lately].slice(0, 3);
-    for (const p of people) if (!p.self && this.data.viewers[p.id]) this.bump(this.data.viewers[p.id], how);
+    for (const p of this.real(people)) if (this.data.viewers[p.id]) this.bump(this.data.viewers[p.id], how);
     return REACTIONS[how];
   }
 
@@ -398,7 +411,8 @@ export class Game {
     v.name = who.name;
     v.seen = t;
     this.plays++;
-    if (v.day !== d.day) { Object.assign(v, { day: d.day, today: 0 }); today.people++; this.bump(v, 'days'); this.count('friends', v); }
+    if (v.day !== d.day) { Object.assign(v, { day: d.day, today: 0 }); today.people++; this.bump(v, 'days'); }
+    if (this.counts && v.came !== d.day) { v.came = d.day; this.count('friends', v); }
     if (!today.first) { today.first = who.id; this.bump(v, 'first'); }
     today.last = who.id;
     d.row = { who: who.id, n: d.row.who === who.id ? d.row.n + 1 : 1 };
@@ -427,7 +441,7 @@ export class Game {
     this.count('any', v);
     this.count(r.id, v);
     if (granted) this.count('wish', v);
-    if (!today.kinds.includes(r.id)) { today.kinds.push(r.id); this.count('kinds', v); }
+    if (this.counts && !today.kinds.includes(r.id)) { today.kinds.push(r.id); this.count('kinds', v); }
     this.tidy();
   }
 
@@ -479,6 +493,7 @@ export class Game {
   }
 
   count(stat, v, n = 1) {
+    if (!this.counts) return;
     for (const q of [...this.data.quests]) {
       if (q.done || QUEST[q.id].stat !== stat) continue;
       q.have = Math.min(q.n, q.have + n);
@@ -505,7 +520,7 @@ export class Game {
   /** Today's gift. Days without a stream lose nothing. */
   openGift() {
     const d = this.data;
-    if (!d.gift) return null;
+    if (!d.gift || !this.counts) return null;
     d.gift = false;
     const bones = B.giftBones[(d.days - 1) % B.giftBones.length];
     if (bones) d.bones += bones; else d.tickets++;
@@ -562,11 +577,13 @@ export class Game {
     }, 0);
   }
 
-  /** For trying things out: all there is, and if asked everything built. */
-  haveAll(built) {
-    const d = this.data;
-    for (const i of ITEMS) d.items[i.id] ??= 1;
-    if (built) { for (const id in BUILD) d.built[id] = BUILD[id]; d.plan = ''; }
+  /** For trying things out: all there is, and if asked everything built. only: just this one thing. */
+  haveAll(built, only) {
+    const d = this.data, { plan } = d;
+    for (const i of ITEMS) if (i.id === (only ?? i.id)) d.items[i.id] ??= 1;
+    if (built) for (const id in BUILD) if (id === (only ?? id)) d.built[id] = BUILD[id];
+    for (const s of SETS) if (!d.sets.includes(s.id) && s.items.every(i => d.items[i])) { d.sets.push(s.id); d.tickets++; }
+    if (plan && !this.missing(plan)) { d.plan = ''; if (d.items[plan]) d.worn[ITEM[plan].slot] = plan; }
     this.tell('wear');
     this.tell('change');
   }

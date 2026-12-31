@@ -38,14 +38,16 @@ export const termsOf = r => {
 export class Twitch {
   /** list: Mocha's rewards, gone: the ones he used to have (rewards.js).  onState({name, ...}): off | code | connecting | live | problem.
    *  onRedeem({redemption, reward, kind, id, name, cost, self}): false gives the points back.  onRewards(): something about his rewards is new.
-   *  available(kind): should viewers see this reward at the moment?  titleNow(kind): what it should be called at the moment, '' if that never changes. */
-  constructor({ clientId, list = [], gone = [], onState, onRedeem, onRewards = () => {}, available = () => true, titleNow = () => '', store = globalThis.localStorage, at = TWITCH, key = 'mocha.twitch', second = 1000 }) {
-    Object.assign(this, { clientId, list, gone, onState, onRedeem, onRewards, available, titleNow, store, at, key, second });
+   *  available(kind): should viewers see this reward at the moment?  titleNow(kind): what it should be called at the moment, '' if that never changes.
+   *  onAir(yes): the stream has begun or ended. Everybody may know that, it needs no permission. */
+  constructor({ clientId, list = [], gone = [], onState, onRedeem, onRewards = () => {}, available = () => true, titleNow = () => '', onAir = () => {}, store = globalThis.localStorage, at = TWITCH, key = 'mocha.twitch', second = 1000 }) {
+    Object.assign(this, { clientId, list, gone, onState, onRedeem, onRewards, available, titleNow, onAir, store, at, key, second });
     this.mine = new Map();                            // rewards Mocha made: id -> what Twitch says about it
     this.kinds = this.read(key + '.rewards') ?? {};   // id on Twitch -> id in rewards.js, so the streamer can rename them
     this.awake = null;                                // null: still loading. true: the game runs, rewards on. false: rewards off
     this.turning = Promise.resolve();
     this.seen = new Set();
+    this.live = false;                                // is the stream on?
     this.taken = new Set();                           // titles that Twitch did not take, because the streamer has a reward with that name
     this.run = 0;                                     // goes up on every login or logout, so old loops know to stop
     this.tries = 0;
@@ -103,6 +105,7 @@ export class Twitch {
     } catch (e) { if (removeRewards) throw e; }
     this.token = null;
     this.mine.clear();
+    this.air(false);
     this.onRewards();
     if (t) await this.form('/revoke', { token: t.access }).catch(() => {});
     this.onState({ name: 'off' });
@@ -215,9 +218,14 @@ export class Twitch {
         this.onState({ name: 'live', channel: this.me.login });
         if (this.awake !== null) this.setAwake(this.awake);
         this.catchUp(run).catch(() => {});
+        for (const type of ['online', 'offline']) this.api('POST', '/eventsub/subscriptions', {}, { type: 'stream.' + type, version: '1', condition: { broadcaster_user_id: this.me.user_id }, transport: { method: 'websocket', session_id: p.session.id } }).catch(() => {});
+        clearInterval(this.looking);
+        this.looking = setInterval(() => this.look(run), 60 * this.second);
+        this.look(run);
       } else if (m.message_type === 'notification') {
-        const v = p.event;
-        if (v.reward) this.redeem(v);
+        const v = p.event, air = /^stream\.(on|off)line$/.exec(m.subscription_type ?? p.subscription?.type);
+        if (air) { this.toldAt = Date.now(); this.air(air[1] === 'on'); }
+        else if (v.reward) this.redeem(v);
         else this.changed(v);
       } else if (m.message_type === 'session_reconnect') {
         if (this.at.trusts(p.session.reconnect_url)) this.open(run, p.session.reconnect_url, ws);
@@ -229,6 +237,13 @@ export class Twitch {
     };
     listen();
   }
+
+  /** Is the stream on right now? Twitch says when that changes. But the game may start in the middle of a stream, and for a few minutes this list is behind the news. */
+  async look(run) {
+    const r = await this.api('GET', '/streams', { user_id: this.me.user_id }).catch(() => ({}));
+    if (run === this.run && r.ok && !(Date.now() - this.toldAt < 300 * this.second)) this.air(r.body.data.length > 0);
+  }
+  air(on) { if (on !== this.live) this.onAir(this.live = on); }
 
   redeem(v) {
     const r = { redemption: v.id, reward: v.reward.id, kind: this.kindOf(v.reward), id: v.user_id, name: v.user_name, cost: v.reward.cost, self: v.user_id === this.me.user_id };
@@ -251,6 +266,7 @@ export class Twitch {
 
   close() {
     clearInterval(this.hourly);
+    clearInterval(this.looking);
     clearTimeout(this.later);
     clearTimeout(this.again);
     const ws = this.ws;
@@ -258,7 +274,7 @@ export class Twitch {
     if (ws) { ws.onclose = null; ws.close(); }
   }
 
-  problem(why) { this.onState({ name: 'problem', why }); }
+  problem(why) { this.air(false); this.onState({ name: 'problem', why }); }
 
   // ---------------------------------------------------------------- rewards
   /** All rewards on the channel, or only the ones Mocha made. Throws 'points' if the channel has no Channel Points. */
