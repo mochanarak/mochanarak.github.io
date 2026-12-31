@@ -1,0 +1,17 @@
+{
+ "events": [
+  {
+   "id": "beach",
+   "from": "2027-01-01",
+   "days": 10,
+   "up": [
+    "Shell",
+    "Shades",
+    "Lei",
+    "FloorSand",
+    "BeachBall",
+    "Cocoa"
+   ]
+  }
+ ]
+}
