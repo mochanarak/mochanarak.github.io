@@ -344,3 +344,6 @@ dialog::backdrop { background: #2a140673; }
 :lang(th) .item > span:not(.pic, .tail), :lang(th) .event li > span:nth-child(2) { min-height: 3.1em; }
 .row:empty { display: none; }
 .version { margin: 4px 0 8px; text-align: center; font-size: 12px; opacity: 0.6; }
+.shot { display: flex; align-items: center; gap: 6px; }
+.shot .row { margin: 10px 0 0; }
+.shot .tip { margin-top: 10px; }

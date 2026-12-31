@@ -15,6 +15,7 @@ import { Place } from './place.js';
 import { RATES } from './rate.js';
 import REWARDS from './rewards.js';
 import { foreman, material, tools } from './site.js';
+import * as behind from './behind.js';
 import VERSION from './version.js';
 import { THINGS, carry, pickable } from './things.js';
 import { $, button, el, extra, gains, icon, names, number, picture, plus, row, svg, units } from './ui.js';
@@ -309,6 +310,8 @@ const views = {
       if (!placing) return card([title, tip(say('Choose the floor he walks on, and how big he is.', 'เลือกพื้นที่เดิน และขนาดของมอค'), beside() && say('His bed, bowls and decoration can be dragged in the picture next to this menu.', 'ที่นอน ชาม และของแต่งบ้าน ลากในภาพข้างเมนูนี้ได้เลย'))], row(button(say('Move things around', 'จัดตำแหน่ง'), () => { placing = true; send('editing'); render(true); }, 'main')));
       return card([title, tip(...parts, say('The lines are also on your stream now, so you can see them on top of your scene. They go away when you choose Done.', 'ตอนนี้เส้นขึ้นบนสตรีมด้วย จะได้เทียบกับฉากจริง กดเสร็จแล้วเส้นจะหายไป'))],
         beside() ? null : el('div', { className: 'map edit', css: { 'aspect-ratio': String(s.aspect) } }, svg('svg', { 'data-map': 'place', preserveAspectRatio: 'none', role: 'group', 'aria-label': say('Your stream', 'สตรีมของคุณ') })),
+        !inside && beside() ? el('div', { className: 'shot' }, row(button(behind.picture() ? say('Change the stream picture', 'เปลี่ยนภาพสตรีม') : say('Show my stream behind it', 'ใส่ภาพสตรีมเป็นพื้นหลัง'), () => behind.choose(backdrop), '', { 'data-key': 'shot' }), behind.picture() ? button(say('Remove', 'เอาออก'), () => backdrop(null), '', { 'data-key': 'no shot' }) : null),
+          tip(say('In OBS, right-click the big picture and choose "Save Preview Screenshot". Then choose that file here. It is in your Videos folder.', 'ใน OBS คลิกขวาที่จอภาพใหญ่ แล้วเลือก "ภาพหน้าจอ (ตัวอย่าง)" (Save Preview Screenshot) แล้วเลือกไฟล์นั้นที่นี่ ไฟล์อยู่ในโฟลเดอร์ Videos'), say('Or copy a screenshot and press Ctrl+V here.', 'หรือก๊อปภาพหน้าจอ แล้วกด Ctrl+V ที่นี่'), say('Only you see it, and it stays on this computer.', 'มีแค่คุณที่เห็น และภาพอยู่ในเครื่องนี้เท่านั้น'))) : null,
         sizes, row(button(say('Done', 'เสร็จแล้ว'), () => { placing = false; send('doneEditing'); render(true); }, 'main'), arrow(-1, say('Undo', 'เลิกทำ'), 'Z'), arrow(1, say('Redo', 'ทำซ้ำ'), 'Y'), again));
     };
     const volume = () => {
@@ -535,11 +538,24 @@ let places = new WeakMap();
 const maps = () => [...view.querySelectorAll('[data-map]'), ...(s && placing && !inside && beside() ? [$('edit')] : [])];
 function drawMaps() {
   $('edit').toggleAttribute('hidden', !maps().includes($('edit')));
+  if (!inside) behind.show(yard, maps().includes($('edit')));
   for (const m of maps()) {
     if (!places.has(m)) places.set(m, new Place(m, { mark: () => send('mark'), change, move, put: () => send('put'), done: () => setTimeout(render) }));
     places.get(m).draw(s.game.set, s.aspect, s.stand);
   }
 }
+
+/** Another picture of the stream behind the play area, or none. */
+async function backdrop(file) {
+  if (!await behind.keep(file)) return toast({ note: say('That is not a picture.', 'ไฟล์นี้ไม่ใช่รูปภาพ'), bad: true });
+  render(true);
+}
+document.addEventListener('paste', e => {
+  const file = [...e.clipboardData?.files ?? []].find(f => f.type.startsWith('image/'));
+  if (!file || inside || !placing || !beside()) return;
+  e.preventDefault();
+  backdrop(file);
+});
 
 // ------------------------------------------------------------------ a box in the hand
 // Two ways: drag it and let go, or click it and click again where it should fall. Over the play area the real box follows the hand,
