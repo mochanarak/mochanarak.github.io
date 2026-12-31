@@ -13,5 +13,26 @@
     "Cocoa"
    ]
   }
- ]
+ ],
+ "prices": {
+  "at": 1798756026646,
+  "cost": {
+   "pet": 200,
+   "water": 250,
+   "feed": 350,
+   "veg": 550,
+   "lick": 600,
+   "ball": 400,
+   "clean": 150,
+   "brush": 500,
+   "treat": 1250,
+   "build": 1500,
+   "hurdles": 500,
+   "rope": 550,
+   "bounce": 650,
+   "run": 700,
+   "swim": 800,
+   "wheel": 1000
+  }
+ }
 }
