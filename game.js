@@ -122,7 +122,7 @@ export class Game {
 
   between(a, b) { return a + (b - a) * this.random(); }
   pick(list) { return list[Math.floor(this.random() * list.length)]; }
-  dayOf(t) { const d = new Date(t - B.dayStarts * 3600e3); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
+  dayOf(t) { const d = new Date(t + (B.dayZone - B.dayStarts) * 3600e3); return `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}-${d.getUTCDate()}`; }
 
   // ---------------------------------------------------------------- time
   /** Once a second, and only while Mocha can really play. */

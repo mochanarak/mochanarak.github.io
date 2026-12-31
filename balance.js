@@ -99,5 +99,6 @@ export default {
   questMinutes: 4,              // hearts for a quest: as much as this many minutes of normal play
   questAllBones: 4,             // when all three are done
   bonusBones: 1,                // then one small quest after another, as long as the stream lasts
-  dayStarts: 5,                 // o'clock. Late night streams count as the same day
+  dayStarts: 5,                 // o'clock in Thailand, on every computer. Late night streams count as the same day
+  dayZone: 7,                   // Thailand is 7 hours ahead of UTC, all year
 };

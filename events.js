@@ -3,7 +3,7 @@
 //   up    what comes more often: ids from items.js. How much more often: eventShare in balance.js
 //   days  how long it lasts
 //   from  'MM-DD' for every year, or 'YYYY-MM-DD' for once. Without it the event takes turns with the others, again and again
-// An event with a date goes first: it cuts the other one short. Days change at the same hour as in the game (dayStarts in balance.js).
+// An event with a date goes first: it cuts the other one short. Days change at the same hour as in the game: 5 in the morning in Thailand (dayStarts in balance.js).
 import B from './balance.js';
 import { say, thai } from './lang.js';
 
@@ -34,11 +34,11 @@ export default EVENTS;
 
 const TURNS = [2027, 0, 7];                                                           // the first in the list began its turn on this day (0 is January)
 const DAY = 864e5;
-const count = (y, m, d) => Math.round(Date.UTC(y, m, d) / DAY);                       // days, without summer time getting in the way
+const count = (y, m, d) => Math.round(Date.UTC(y, m, d) / DAY);
 
 /** The event at the time t: {id, icon, name, up, until, next}, or null. until is a time, next the name of the one that follows. */
 export function eventAt(t, list = EVENTS, peek = true) {
-  const now = new Date(t - B.dayStarts * 3600e3), year = now.getFullYear(), today = count(year, now.getMonth(), now.getDate());
+  const ahead = (B.dayZone - B.dayStarts) * 3600e3, today = Math.floor((t + ahead) / DAY), year = new Date(t + ahead).getUTCFullYear();
   const dated = list.filter(e => e.from).flatMap(e => {
     const p = e.from.split('-').map(Number), [m, d] = p.slice(-2);
     return (p.length > 2 ? [p[0]] : [year - 1, year, year + 1]).map(y => ({ e, first: count(y, m - 1, d) }));
@@ -50,8 +50,7 @@ export function eventAt(t, list = EVENTS, peek = true) {
     first = today - ((today - count(...TURNS)) % round + round) % round;
     for (e of turns) { if (today < first + e.days) break; first += e.days; }
   }
-  const last = Math.min(first + e.days, ...dated.map(x => x.first).filter(x => x > today)), then = new Date(last * DAY);
-  const until = new Date(then.getUTCFullYear(), then.getUTCMonth(), then.getUTCDate(), B.dayStarts).getTime();
+  const last = Math.min(first + e.days, ...dated.map(x => x.first).filter(x => x > today)), until = last * DAY - ahead;
   return { id: e.id, icon: e.icon, name: e.name, up: e.up, until, next: peek ? eventAt(until + 3600e3, list, false)?.name : '' };
 }
 
