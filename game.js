@@ -115,7 +115,7 @@ export class Game {
     this.tell('change');
   }
 
-  /** Quests and the daily gift are for streams. */
+  /** Happiness, quests and the daily gift are for streams: only while the connected channel is live. */
   get counts() { return this.live || this.data.set.cheat; }
   /** Those who move his game forward: viewers. The streamer's points never run out, so what they redeem plays, and that is all. */
   real(people) { return people.filter(p => !p.self || this.data.set.cheat); }
@@ -135,9 +135,9 @@ export class Game {
       if (event?.id !== this.event?.id) this.tell('event', this.event);
     }
     const quiet = t - this.lastPlay > B.quiet * MINUTE;          // nobody there: a PC that runs all night changes nothing
-    if (!quiet) this.drip += (this.asleep ? B.napTrickle * (this.uses('House') ? B.houseDreams : 1) : B.trickle) / 60;
+    if (!quiet && this.counts) this.drip += (this.asleep ? B.napTrickle * (this.uses('House') ? B.houseDreams : 1) : B.trickle) / 60;
     if (this.drip >= 1) { this.drip--; this.give(1); this.tell('change'); }
-    if (quiet) this.minute = t;
+    if (quiet || !this.counts) Object.assign(this, { minute: t, gained: 0, plays: 0 });
     else if (t - this.minute >= MINUTE) {               // how lively is this chat? Levels and quests adjust to it
       d.pace += (this.gained - d.pace) / 40;
       d.rate += (this.plays - d.rate) / 40;
@@ -430,7 +430,7 @@ export class Game {
       this.wishAt = t + this.between(...B.wishEvery) * MINUTE;
       this.tell('wish');
     }
-    if (isNew) hearts += B.newFriend;
+    if (!v.s.hearts) hearts += B.newFriend;                  // the first time that counts
     const stuff = granted ? this.loot(B.loot.wish) : 0;
     this.tell('played', { reward: r, who: v.name, hearts, granted, isNew, stuff });
     this.give(hearts, v);
@@ -445,6 +445,7 @@ export class Game {
 
   give(n, v) {
     const d = this.data;
+    if (!this.counts) return;
     d.total += n;
     d.hearts += n;
     this.gained += n;

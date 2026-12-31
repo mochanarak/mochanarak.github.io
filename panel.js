@@ -163,7 +163,7 @@ const views = {
   home() {
     const g = s.game, next = g.level + 1, t = s.twitch, out = [];
     if (t.name !== 'live') out.push(connect(t));
-    out.push(card(null, el('div', { className: 'level' }, el('b', {}, g.level), el('div', {}, el('h2', {}, titleOf(g.level), null), bar(g.hearts / g.need, say('Hearts for the next level', 'หัวใจสำหรับ Level ถัดไป')), el('div', { className: 'brings' }, el('span', {}, say(`Level ${next}`, `ถึง Level ${next}`)), brings({ bones: B.levelBones(next), ticket: +B.levelTicket(next) }))))));
+    out.push(card(null, el('div', { className: 'level' }, el('b', {}, g.level), el('div', {}, el('h2', {}, titleOf(g.level), !s.counts && el('small', { className: 'when' }, say('Only while you stream', 'นับตอนสตรีม'))), bar(g.hearts / g.need, say('Hearts for the next level', 'หัวใจสำหรับ Level ถัดไป')), el('div', { className: 'brings' }, el('span', {}, say(`Level ${next}`, `ถึง Level ${next}`)), brings({ bones: B.levelBones(next), ticket: +B.levelTicket(next) }))))));
     if (g.gift) {
       const day = (g.days - 1) % B.giftBones.length;
       out.push(card([say("Today's gift from Mocha", 'ของขวัญวันนี้จากมอคค่า'), tip(say('One for every day you stream. Days off lose nothing.', 'สตรีมวันไหนได้วันนั้น วันหยุดก็ไม่เสียอะไร'))], el('ol', { className: 'week' }, ...B.giftBones.map((n, i) => el('li', { className: i < day ? 'had' : i === day ? 'now' : '' }, extra(n ? 'bones' : 'ticket'), n || 1))),

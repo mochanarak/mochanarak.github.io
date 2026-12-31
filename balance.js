@@ -3,7 +3,7 @@ import { say } from './lang.js';
 
 export default {
   // Happiness (hearts). It only ever goes up.
-  trickle: 1,                   // hearts a minute just for having Mocha on screen, so a quiet chat still moves forward
+  trickle: 1,                   // hearts a minute just for having Mocha on screen during a stream, so a quiet chat still moves forward
   napTrickle: 2,                // sweet dreams count double
   newFriend: 10,                // extra hearts the first time a viewer ever plays with him
   quiet: 30,                    // minutes without a viewer until the clock stops: no hearts for a PC that runs all night
