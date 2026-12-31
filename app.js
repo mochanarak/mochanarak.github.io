@@ -17,7 +17,7 @@ import REWARDS, { GONE, titleNow } from './rewards.js';
 import { Save, fromCode, toCode } from './save.js';
 import { foreman } from './site.js';
 import { Twitch, terms, termsOf } from './twitch.js';
-import { THINGS, carry as bring, pickable, spots, where } from './things.js';
+import { THINGS, carry as bring, pickable, placeOf, spots, where } from './things.js';
 import { $, el, gains, picture as item, plus } from './ui.js';
 
 // The first visit in a normal browser: how to put him into OBS comes first (setup.js). Mocha waits until that is done, so he never runs twice.
@@ -86,13 +86,15 @@ const twitch = new Twitch({
 const SHARP = Math.min(devicePixelRatio, 1.5);         // pixels of the canvas for one pixel of the page
 let unity, loaded = 0, view, told = '', age = 0;
 const send = (method, text = '') => unity?.SendMessage('Mocha', method, String(text));
-const look = join => Object.entries(game.data.worn).filter(([, id]) => id).map(([slot, id]) => `${slot}:${id}`).join(join);
+const look = () => game.data.worn.map(id => `${ITEM[id].slot}:${id}`).join();
+const worn = slot => game.data.worn.filter(id => ITEM[id].slot === slot);
 
+const HAT = 0.13;                                     // metres that each further hat makes him higher, see MochaCloset.cs
 /** The canvas only covers the floor and Mocha. Boxes come from the top of the screen, so for them it grows for a moment. */
 let edge = '';                                        // the whole floor, as Unity knows it
 let wide = false, small = 0, late = 0;                // late: frames since the canvas should have moved, 0 when it is where it belongs
 function place() {
-  view = stage(game.data.set.floor, shape(), wide || editing, sizes[game.site?.slot === 'gym' ? game.site.id : game.data.worn.gym]?.[3]);
+  view = stage(game.data.set.floor, shape(), wide || editing, Math.max(0, ...[...worn('gym'), game.site?.id].map(id => sizes[id]?.[3] ?? 0)), HAT * Math.max(0, worn('head').length - 1));
   const numbers = forUnity(view);
   if (numbers !== told) {
     late ||= 1;
@@ -116,13 +118,13 @@ const drawMap = () => editing && map.draw(game.data.set, view.cam.aspect, stand)
 
 /** Where his things stand. While the streamer has one in the hand, the others stay where they are. */
 const sizes = {};                                     // in metres, see things.js. Unity tells
-let stand = {}, stood = '', lifted = '', drop = 0;
+let stand = {}, stood = '', lifted = '', drop = 0, rubbing = 0;
 function furnish(again) {
   if (!view) return;                                  // too early, begin() asks again
-  const { worn, set } = game.data;
   const { site } = game, bowl = (id, plain) => [...(game.eats(id) ? [plain, ...game.trays[id].parts] : []), ...(site?.slot === id ? [site.id] : [])].join('+');
-  if (!lifted) stand = spots(view, set.things, { bed: worn.bed ?? '', decor: worn.decor ?? '', gym: worn.gym ?? '', scale: worn.scale ?? '', ...(site && { [site.slot]: site.id }), feed: bowl('feed', worn.bowl ?? 'Bowl'), water: bowl('water', 'WaterBowl') }, sizes);
-  const now = Object.keys(THINGS).map(k => stand[k].s.toFixed(3) + ',' + stand[k].d.toFixed(3)).join();
+  const things = [...game.data.worn, ...(site && placeOf(site) === site.id ? [site.id] : [])].filter(id => THINGS[id]);
+  if (!lifted) stand = spots(view, game.data.set.things, { feed: bowl('feed', worn('bowl')[0] ?? 'Bowl'), water: bowl('water', 'WaterBowl'), things }, sizes);
+  const now = Object.entries(stand).map(([k, { s, d }]) => `${k}:${s.toFixed(3)},${d.toFixed(3)}`).join(';');
   if (now !== stood || again) send('Places', stood = now);
 }
 /** Unity takes its size from here, not from what is on the page: the old picture stays where it was until the new one is painted. Otherwise it would be stretched for a moment. */
@@ -168,9 +170,9 @@ let dressed = '', built = '', rising;                 // rising: which thing is 
 /** The streamer has just used material: it goes in when the hammer has done its work. */
 const using = () => [queue.now, ...queue.jobs].reduce((n, j) => n + (j && !j.over ? j.pieces ?? 0 : 0), 0);
 function dress(again) {
-  const { site } = game, now = look(','), next = site ? [site.slot, site.id, (site.done / site.all).toFixed(3)].join(':') : '';
+  const { site } = game, now = look(), next = site ? [site.slot, site.id, (site.done / site.all).toFixed(3)].join(':') : '';
   const wear = () => (now !== dressed || again) && send('Wear', dressed = now), build = () => (next !== built || again) && send('Site', built = next);
-  if (next) { wear(); build(); } else { build(); wear(); }      // the plan first makes room, or the finished thing takes its place
+  build(); wear();                                    // a finished thing takes the place of its plan
   if (site?.id === rising) return;
   rising = site?.id;
   twitch.settle(queue.leave('build'), false);                     // it was put away or finished: whoever still waits to help gets the points back
@@ -189,14 +191,16 @@ function bowls(again) {
 /** How heavy he is, how round that makes him, and whether he is out of breath. Whether he has scales. */
 let shown = '';
 function body(again) {
-  const { weight, tired, worn } = game.data, [slim, ball] = B.weight.round;
-  const now = [weight.toFixed(2), Math.min(1, (weight - slim) / (ball - slim)).toFixed(3), tired >= B.tiredAt ? 1 : 0, worn.scale ? 1 : 0].join();
+  const { weight, tired } = game.data, [slim, ball] = B.weight.round;
+  const now = [weight.toFixed(2), Math.min(1, (weight - slim) / (ball - slim)).toFixed(3), tired >= B.tiredAt ? 1 : 0, game.uses('Scale') ? 1 : 0].join();
   if (now !== shown || again) send('Body', shown = now);
 }
 
+let him = null;                                       // where he is in the picture, for the streamer's hand
 window.addEventListener('mocha', ({ detail }) => {
   if (/^(at|pet|tool)\b/.test(detail)) {              // places in his picture
-    const [what, x, y, under] = detail.split(' '), { box } = view, at = x && [box.x + x * box.w, box.y + (1 - y) * box.h];
+    const [what, x, y, under, ...edge] = detail.split(' '), { box } = view, at = x && [box.x + x * box.w, box.y + (1 - y) * box.h];
+    if (edge.length) { const [l, b, r, t] = [under, ...edge].map(Number); him = { x: box.x + (l + r) / 2 * box.w, y: box.y + (1 - (b + t) / 2) * box.h, w: (r - l) / 2 * box.w, h: (t - b) / 2 * box.h }; }
     return what === 'at' ? hud.at(...at) : what === 'pet' ? hud.hand(at) : hud.tool(at, under === '1');
   }
   if (detail.startsWith('sizes ')) return detail.slice(6).split(';').forEach(t => { const [id, ...n] = t.split(','); sizes[id] = n.map(Number); });
@@ -213,7 +217,7 @@ window.addEventListener('mocha', ({ detail }) => {
     twitch.settle(people, true);
     job.people = [];                                  // they had their turn. What follows is his own surprise: only if nobody waits, and a new level has its own joy
     const theirs = people.length || job.test || job.pieces || MEALS[job.id];
-    const then = theirs && !queue.jobs.length && !queue.held && !queue.unseen && game.data.level === level && game.react(job.id, people);
+    const then = theirs && !queue.jobs.length && !queue.held && !queue.unseen && game.data.level === level && game.react(job.id);
     if (then) { age = 0; return send('Play', then); }
   }
   queue.done();
@@ -227,7 +231,7 @@ function play(job) {
   pace();
   hud.tag(job.box ? [] : job.test ? SAMPLE : job.people.length ? unhidden(job.people) : [MEALS[job.id] && game.host(MEALS[job.id])].filter(Boolean));       // he eats: whoever has filled the bowl
   came(job.id, job.people);
-  if (job.box) { grow(true); return send('Play', job.box); }      // boxes come from the top
+  if (job.box) { wishes.rub(); grow(true); return send('Play', job.box); }      // boxes come from the top
   const what = REWARD[job.id];
   if (what?.tall) { job.tall = true; grow(true); }                // so does he, on a trampoline
   const { site } = game, n = game.real(job.people).length, more = job.id === 'build' ? (site ? Math.min(1, (site.done + n + (job.pieces ?? 0)) / site.all).toFixed(3) : '') : BOWLS[job.id] ? heap(job.id, Math.min(game.holds(job.id), game.data.bowls[job.id].length + (n || +game.data.set.cheat))) : MEALS[job.id] ? heap(MEALS[job.id], game.data.bowls[MEALS[job.id]].length - 1) : '';
@@ -300,7 +304,7 @@ function picture() {
   if (sketch.width !== w || sketch.height !== h) [sketch.width, sketch.height] = [w, h];
   pen.drawImage(canvas, 0, 0, w, h);
   const look = sketch.transferToImageBitmap();        // this also empties the sketch
-  channel.postMessage({ look, at: box, size: [yard.clientWidth, yard.clientHeight] });
+  channel.postMessage({ look, at: box, size: [yard.clientWidth, yard.clientHeight], him });
   look.close();
   if (telling) { clearTimeout(telling); tellHud(); }  // names move together with the picture
   watched.next = now + 3 * (performance.now() - now); // a slow computer leaves some out, viewers come first
@@ -313,7 +317,7 @@ function tellHud() {
   channel.postMessage({ hud: ['main', 'play', yard.className, '', false, pack($('info')), pack($('over'))] });
 }
 function pace() {
-  const fps = rate.pick(game.data.set.motion, { scene: !!queue.now || petting.busy || !!carrying || !!editing || !!lifted, box: wide || !!lifted });
+  const fps = rate.pick(game.data.set.motion, { scene: !!queue.now || petting.busy || !!carrying || !!editing || !!lifted || !!rubbing, box: wide || !!lifted });
   if (fps !== sent && loaded === 2) send('Rate', sent = fps);
 }
 let second = performance.now();
@@ -371,6 +375,7 @@ setInterval(() => {
 
 // ------------------------------------------------------------------ boxes
 let secret = null, carrying = 0;                      // secret: paid and opened, but nobody has seen yet what is inside
+const inside = g => [g.kind, g.rare, g.id].join();        // for Unity. rare: -1 for salt and material
 const LOOKS = { bones: 0, ticket: B.boxes.length - 1 };      // every box starts as cardboard. What it really is shows on the floor
 function carry(pay, u, v) {
   if (secret || loaded < 2 || !game.can(pay)) return;
@@ -401,7 +406,7 @@ function unpack(pay, scene) {
   secret = [got];
   if (!carrying) scene = 'box';                       // it was cancelled in the meantime
   if (scene === 'drop') send('Drop');
-  queue.first({ id: 'box', box: `${scene}:${got.kind},${got.item.rare},${got.item.id},${LOOKS[pay]}` });
+  queue.first({ id: 'box', box: `${scene}:${inside(got)},${LOOKS[pay]}` });
   letGo();
 }
 function unpackAll() {
@@ -409,8 +414,8 @@ function unpackAll() {
   const got = game.openAll();
   if (!got.length) return;
   secret = got;
-  const best = [...got].sort((a, b) => b.item.rare - a.item.rare).slice(0, 12).sort(() => Math.random() - 0.5);
-  queue.first({ id: 'box', box: got.length > 1 ? 'boxes:' + best.map(g => `${g.kind},${g.item.rare},${g.item.id}`).join(';') : `box:${got[0].kind},${got[0].item.rare},${got[0].item.id},${LOOKS[got[0].pay]}` });
+  const best = [...got].sort((a, b) => b.rare - a.rare || b.stuff - a.stuff || b.salt - a.salt).slice(0, 12).sort(() => Math.random() - 0.5);
+  queue.first({ id: 'box', box: got.length > 1 ? 'boxes:' + best.map(inside).join(';') : `box:${inside(got[0])},${LOOKS[got[0].pay]}` });
   letGo();
 }
 function letGo() { clearTimeout(carrying); carrying = 0; queue.hold(false); post(true); }
@@ -420,7 +425,7 @@ function reveal() {
   secret = null;
   hud.prize(got);
   for (const { set } of got) if (set) hud.flash({ tone: 'r3', icon: 'ticket', small: say('Collection complete!', 'สะสมครบชุดแล้ว!'), big: set.name, end: plus(1, 'ticket') });
-  channel.postMessage({ got: got.map(g => ({ id: g.item.id, kind: g.kind, isNew: g.isNew, bones: g.bones, stuff: g.stuff, set: g.set?.name })) });
+  channel.postMessage({ got: got.map(g => ({ id: g.id, kind: g.kind, rare: g.rare, isNew: g.isNew, bones: g.bones, salt: g.salt, stuff: g.stuff, set: g.set?.name })) });
   post();
 }
 
@@ -512,7 +517,7 @@ function post(busy) {
       thai, other: !!renaming().length,
       game: data, hidden: hidden.map(id => [id, viewers[id]?.name ?? say('A viewer', 'ผู้ชม')]), leaders: game.leaders(), can: { bones: game.can('bones'), ticket: game.can('ticket') },
       asleep: game.asleep, comfy: game.comfy, busy: rate.busy, wish: game.wish && { id: game.wish.id, until: game.wish.until }, site: game.site && { ...game.site, helpers: (game.data.helpers[game.site.id] ?? []).filter(id => !hidden.includes(id)).map(id => viewers[id]?.name).filter(Boolean) }, plans: game.plans, trays: game.trays, usable: game.usable, using: using(), counts: game.counts, bowls: Object.keys(BOWLS).filter(id => game.eats(id)).map(id => [id, game.data.bowls[id].length, game.needs.includes(id), game.holds(id)]),
-      event: game.event && { ...game.event, up: game.event.up.filter(id => ITEM[id]).map(id => [id, game.chance(id)]) }, sure: game.sure, wanting: game.wanting, twitch: { ...state, again: !!twitch.token }, client: !!twitch.clientId,
+      event: game.event && { ...game.event, up: game.event.up.filter(id => ITEM[id]).map(id => [id, game.chance(id)]) }, sure: game.sure, luck: game.luck, shakes: game.shakes, wanting: game.wanting, twitch: { ...state, again: !!twitch.token }, client: !!twitch.clientId,
       rewards: [...twitch.mine.values()].map(r => ({ kind: twitch.kindOf(r), ...termsOf(r), on: r.is_enabled || r.is_paused, seen: r.is_enabled })).filter(r => r.kind),
       turn,
       steps: [!!editing && steps.back.some(x => x !== layout()), !!editing && !!steps.on.length], obs: inObs, aspect: shape(), awake: !!unity, away, old, stand: Object.fromEntries(Object.entries(stand).map(([k, t]) => [k, { ...t, s: +t.s.toFixed(3), d: +t.d.toFixed(3) }])),
@@ -570,6 +575,7 @@ const wishes = {
     heard.change();
   },
   gift() { const g = game.openGift(); if (g) note(g.ticket ? say('A golden ticket! Open a Golden Box with it.', 'ได้ตั๋วทอง! เอาไปเปิดกล่องทองได้เลย') : say(`${g.bones} bones from Mocha. See you tomorrow!`, `ได้กระดูก ${g.bones} ชิ้นจากมอคค่า พรุ่งนี้เจอกันน้าบ`), { gift: true }); },
+  shake: () => secret || game.shake(),
   carry, cancel, drop: pay => unpack(pay, 'drop'), open: pay => unpack(pay, 'box'), openAll: unpackAll,
   wear(id) { game.wear(id); },
   /** The streamer uses one material. Whoever clicks again while the hammer is busy gets those pieces with its next round. */
@@ -583,11 +589,19 @@ const wishes = {
   // practice only
   help(what) { if (!fake) return; if (what === 'stuff') game.loot(3); else if (game.available('build')) queue.add('build', { id: 'practice' + Math.floor(Math.random() * 4), name: ['Ploy', 'Beam', 'Mint', 'Tee'][Math.floor(Math.random() * 4)], cost: 0 }); heard.change(); },
   // One of his things goes up, along with the hand, and down again. Mocha comes and has a look.
-  lift(kind) {
-    if (!Object.hasOwn(THINGS, kind) || loaded < 2 || carrying) return;
+  lift(kind, at) {
+    if (!stand[kind] || loaded < 2 || carrying) return;
     lifted = kind;
-    send('Hold', Object.keys(THINGS).indexOf(kind));
+    send('Hold', [kind, ...(at ?? [])].join());        // at: where the hand holds it
     pace();
+  },
+  /** The streamer strokes him, just for fun: the game never hears about it. Without a place the hand lets go. */
+  rub(at) {
+    clearTimeout(rubbing);
+    const was = !!rubbing, on = !!at && loaded === 2 && !carrying && !queue.now?.box;
+    rubbing = on ? setTimeout(() => wishes.rub(), 1500) : 0;                          // the panel was closed meanwhile
+    if (on) send('Rub', at.map(x => x.toFixed(4)).join()); else if (was) send('Rub');
+    if (on !== was) pace();
   },
   move(kind, at) {
     if (lifted !== kind) { this.put(); this.lift(kind); }
@@ -604,9 +618,9 @@ const wishes = {
     const kind = lifted;
     lifted = '';
     clearTimeout(drop);
-    game.data.set.things = { ...game.data.set.things, [kind]: where(view, stand[kind]).map(x => +x.toFixed(4)) };
+    if (stand[kind]) game.data.set.things = { ...game.data.set.things, [kind]: where(view, stand[kind]).map(x => +x.toFixed(4)) };
     furnish();
-    send('Hold', -1);
+    send('Hold');
     drawMap();
     heard.change();
   },
@@ -665,7 +679,7 @@ const wishes = {
 };
 const renaming = () => [...twitch.mine.values()].map(r => [r, REWARD[twitch.kindOf(r)]]).filter(([r, w]) => w && !w.own.includes(r.title) && w.names.includes(r.title));
 /** Another game takes the place of this one: from a backup, or a new one. This one is kept, so there is always a way back. */
-/** For trying things out: bones, tickets, material, a level, a new day, what the next box brings, one thing, everything there is. */
+/** For trying things out: bones, tickets, salt, material, a level, a new day, what the next box brings, one thing, everything there is. */
 function cheat(what, n = 1) {
   const d = game.data, all = what === 'items' || what === 'built';
   if (all) save.keep(d, 'old');
@@ -674,6 +688,8 @@ function cheat(what, n = 1) {
   else if (what === 'stuff') d.stuff += n;
   else if (what === 'level') { const more = d.need - d.hearts; game.give(more); game.gained -= more; }       // it says nothing about how lively chat is
   else if (what === 'day') game.newDay(Date.now());
+  else if (what === 'salt') d.salt += n;
+  else if (what === 'sure') d.sinceItem = B.itemWithin - 1;
   else if (what === 'epic') d.sinceEpic = B.epicWithin - 1;
   else if (what === 'legend') d.sinceLegend = B.legendWithin - 1;
   else if (all) game.haveAll(what === 'built');
@@ -701,7 +717,7 @@ channel.onmessage = ({ data }) => {
 };
 
 const map = new Place($('edit'), { mark: () => wishes.mark(), change: part => wishes.set(part), move: (...x) => wishes.move(...x), put: () => wishes.put(), big: () => (inObs ? Math.max(1, yard.clientHeight / 560) : 1) });
-pickable(yard, { scene: () => loaded === 2 && !carrying && !editing && !queue.now?.box && { view, all: stand }, lift: k => wishes.lift(k), move: (...x) => wishes.move(...x), put: () => wishes.put(), outline: !inObs,
+pickable(yard, { scene: () => loaded === 2 && !carrying && !editing && !queue.now?.box && { view, all: stand, him }, lift: (...x) => wishes.lift(...x), rub: at => wishes.rub(at), move: (...x) => wishes.move(...x), put: () => wishes.put(), outline: !inObs,
   tap: inObs ? null : foreman(yard, { get: () => loaded === 2 && !editing && { site: game.site, stuff: game.data.stuff, usable: game.usable, using: using(), trays: game.trays, view, all: stand }, craft: () => wishes.craft(), away: id => wishes.wear(id), place: id => wishes.wear(id) }) });
 
 // The menu on the left, Mocha has the rest of the page. The button that brings it back only shows while the mouse moves.

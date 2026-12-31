@@ -18,8 +18,8 @@ export default {
   // His bowls get better when they are built up, see PARTS in items.js. At level 1, 2 and 3:
   bowl: [3, 5, 5],              // portions that fit in
   lasting: [1, 1.25, 1.25],     // a meal or a drink lasts so many times longer
-  feederEvery: 60,              // level 3, food: minutes until the feeder adds a portion by itself
-  berry: 0.3,                   // level 3, water: how likely a blueberry falls in when a viewer fills it
+  feederEvery: 45,              // level 3, food: minutes until the feeder adds a portion by itself, as much as one reward
+  berry: 0.5,                   // level 3, water: how likely a blueberry falls in when a viewer fills it. The one who makes the bowl full always brings one
   berryHearts: 40,              // and what it is worth when he drinks it
   hungryAt: 0.25,               // so full or less: he goes to his bowl
   eatEvery: [13, 19],           // minutes from full to hungry
@@ -36,14 +36,14 @@ export default {
     hungry: 0.008,              // less every minute while he is hungry and his bowl is empty. What sport takes: burn in rewards.js
     round: [6, 13],             // in this range he gets rounder and rounder, see MochaShape.cs
   },
-  gymWithin: 6,                 // the first thing for sport comes out of a box after this many at the latest
+  gymItem: 1,                   // his first item is something for sport: it brings a new kind of reward along
 
   // Building. The big things come out of a box as a plan. The streamer puts one down, and it is built in two ways: with the material the streamer has, and by viewers,
   // who bring a piece for each redemption (its price: rewards.js, what each thing needs: items.js).
-  // Material comes from what chat does: boxes are paid with bones from levels and quests. Never more than is still needed.
-  loot: { box: 0.2, double: 0.5, quest: 1, bonus: 0.1, allDone: 1, wish: 0.05 },    // pieces: the part after the point is luck
+  // Material is rare, or viewers would have nothing left to build: one for all three quests of a day, and now and then one or two in a box. Never more than is still needed.
+  loot: { quest: 0, bonus: 0, allDone: 1, wish: 0 },    // pieces: the part after the point is luck
   startLoot: 6,                 // so that the first thing can be started at once
-  builtHearts: 5,               // hearts for a finished thing, for each piece of it
+  builtHearts: 2,               // hearts for a finished thing, for each piece of it
   // What a finished thing does for him while it stands on his floor
   houseDreams: 1.5,             // dog house: sweet dreams count so many times more
   fireRest: 2,                  // campfire: he is fresh again so many times faster
@@ -68,22 +68,29 @@ export default {
   levelBones: level => 4 + (level % 5 ? 0 : 6),
   levelTicket: level => level === 10 || level % 50 === 0,  // a golden ticket
 
-  // Boxes (the gacha). Every box costs the same, and luck decides which of the three it turns into. Nobody can choose a better one;
-  // only a golden ticket, which cannot be bought, is always a Golden Box.
+  // Boxes (the gacha). Most are salty: nothing but salt, and sometimes material. Those are always cardboard. A box with an item turns into one of the three below.
+  // Nobody can choose a better one; only a golden ticket, which cannot be bought, is always a Golden Box with an item.
   // Paid with bones and golden tickets only. Twitch does not allow gambling with Channel Points, so viewers can never buy one.
   boxPrice: 10,                 // bones
-  // chance: how often it is this box. odds: what is inside, common, rare, epic, legendary. All in percent, from the worst box to the best
+  itemChance: 0.06,             // something to keep
+  itemWithin: 10,               // and at the latest in this many boxes. The very first box always has something
+  stuffChance: 0.1,             // material instead, from one piece to so many
+  stuffMost: 2,
+  // Everything else is salt: how much, and how often in percent. The models are in Tools/blender/props.py
+  salt: [{ id: 'SaltPinch', n: 1, chance: 60 }, { id: 'SaltBag', n: 2, chance: 30 }, { id: 'SaltSack', n: 5, chance: 10 }],
+  shakeSalt: 10,                // so much salt over the next box, and something to keep in it is
+  shakeTimes: 3,                // so many times as likely. It never buys anything
+  // For a box with an item. chance: how often it is this box. odds: what is inside, common, rare, epic, legendary. All in percent, from the worst box to the best
   boxes: [
     { id: 'plain', name: say('Cardboard Box', 'กล่องธรรมดา'), chance: 75, odds: [75, 22, 2.7, 0.3] },
     { id: 'fancy', name: say('Fancy Box', 'กล่องสุดหรู'), chance: 20, odds: [0, 78, 19, 3] },
     { id: 'gold', name: say('Golden Box', 'กล่องทอง'), chance: 5, odds: [0, 0, 85, 15] },
   ],
   startBones: 20,
-  epicWithin: 10,               // a Golden Box (epic or better) at the latest when this many boxes had nothing like it
-  legendWithin: 60,
-  freshChance: 0.35,            // chance to swap something you already own for something new of the same kind
+  epicWithin: 40,               // a Golden Box (epic or better) at the latest when this many boxes had nothing like it
+  legendWithin: 150,
   eventShare: 0.5,              // rate-up event: this often it is one of its things that he does not have yet. Common, rare, epic and legendary stay as likely as ever
-  double: [1, 2, 4, 10],        // bones for something he already has: common, rare, epic, legendary. There is no store, things only come out of boxes
+  double: [1, 2, 4, 10],        // bones for something he already has: common, rare, epic, legendary. That only happens when he has everything. There is no store, things only come out of boxes
   giftBones: [10, 3, 3, 6, 3, 3, 0],   // daily gift, a week of them. The 7th is a golden ticket. Missing a day loses nothing
 
   // Daily quests

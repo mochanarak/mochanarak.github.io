@@ -10,7 +10,7 @@ const longer = Math.round((B.lasting[1] - 1) * 100);
 const OWN = {
   FeedTray: say(`Holds ${B.bowl[1]} portions instead of ${B.bowl[0]}, and every meal keeps him full ${longer} % longer.`, `จุข้าวได้ ${B.bowl[1]} ส่วน จากเดิม ${B.bowl[0]} และอิ่มนานขึ้น ${longer}%`),
   Feeder: say(`Adds a portion by itself every ${B.feederEvery} minutes.`, `เติมข้าวให้เองทุก ${B.feederEvery} นาที`),
-  WaterTray: say(`Holds ${B.bowl[1]} portions instead of ${B.bowl[0]}, and he stays fresh ${longer} % longer.`, `จุน้ำได้ ${B.bowl[1]} ส่วน จากเดิม ${B.bowl[0]} และไม่หิวน้ำนานขึ้น ${longer}%`),
+  WaterTray: say(`Holds ${B.bowl[1]} portions instead of ${B.bowl[0]}, and he stays fresh ${longer} % longer.`, `จุน้ำได้ ${B.bowl[1]} ส่วน จากเดิม ${B.bowl[0]} และอิ่มนานขึ้น ${longer}%`),
   BerryBush: say('When viewers fill his water, a blueberry may fall in. It makes his next drink extra happy.', 'ตอนคนดูเติมน้ำ บางทีมีบลูเบอร์รีหล่นลงชาม มอคดื่มครั้งต่อไปจะมีความสุขเป็นพิเศษ'),
   Scale: say('Shows his weight on stream. Mocha steps on it himself after sport.', 'โชว์น้ำหนักบนสตรีม มอคจะขึ้นไปชั่งเองหลังออกกำลังกาย'),
   House: say(`Bonus while it is out: his dreams are ${B.houseDreams} times sweeter.`, `โบนัสตอนวางไว้: ฝันหวานขึ้น ${B.houseDreams} เท่า`),
@@ -19,9 +19,9 @@ const OWN = {
   Petals: say('Petals fall wherever he walks.', 'เดินไปไหนก็มีกลีบซากุระร่วง'), Snow: say('Snow falls wherever he walks.', 'เดินไปไหนก็มีหิมะโปรย'), Stars: say('Stars twinkle behind him wherever he walks.', 'เดินไปไหนก็มีดาวระยิบ'),
 };
 const EACH = {
-  ball: say('Mocha fetches this one when viewers throw a ball.', 'ตอนคนดูปาบอล มอคจะคาบลูกนี้'),
+  ball: say('Mocha fetches it when viewers throw a ball. Of several balls, a random one.', 'ตอนคนดูปาบอล มอคจะคาบลูกนี้ ถ้ามีหลายลูกจะสุ่ม'),
   bowl: say('He eats out of it. Viewers fill it.', 'มอคกินข้าวจากชามนี้ คนดูช่วยเติม'),
-  bed: say('He sleeps on it.', 'มอคจะมานอนบนนี้'),
+  bed: say('He sleeps on it. Of several beds, a random one.', 'มอคจะมานอนบนนี้ ถ้ามีหลายที่จะสุ่ม'),
   decor: say('He comes by to have a look at it.', 'มอคจะแวะมานั่งดูเป็นพัก ๆ'),
 };
 

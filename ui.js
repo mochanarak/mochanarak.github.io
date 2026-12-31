@@ -42,6 +42,6 @@ export const icon = (id, className = '') => {
 export const plus = (n, id) => [`+${n} `, icon(id)];
 /** Everything somebody got: bones, and material. */
 export const gains = ({ bones, stuff }) => [bones ? plus(bones, 'bones') : null, stuff ? [' ', plus(stuff, 'wood')] : null].filter(Boolean);
-/** The boxes and what they are paid with (extras.webp, one row). Dust is only still in the picture. */
-const EXTRAS = ['plain', 'fancy', 'gold', 'bones', 'ticket', 'dust', 'mocha'];
+/** The boxes, what they are paid with, and what is in most of them (extras.webp, one row). */
+const EXTRAS = ['plain', 'fancy', 'gold', 'bones', 'ticket', 'salt', 'mocha'];
 export const extra = (id, className = '') => el('span', { className: 'pic extra ' + className, css: { 'background-position': `${EXTRAS.indexOf(id) / (EXTRAS.length - 1) * 100}% 0` } });

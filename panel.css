@@ -180,7 +180,8 @@ form .row .tip { align-self: center; }
 /* ------------------------------------------------ boxes */
 .shelf { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .shelf.one { grid-template-columns: 1fr; }
-.box { padding: 8px 4px 9px; border-radius: 13px; background: var(--box); line-height: 1.25; touch-action: none; cursor: grab; }
+.box { padding: 8px 4px 9px; border-radius: 13px; background: var(--box); line-height: 1.25; touch-action: none; cursor: var(--hand); }
+.box:active, .box.held { cursor: var(--hold); }
 .box:disabled { cursor: default; opacity: 1; background: var(--nobox); }
 .box:disabled > .pic { opacity: .45; }
 .box > .pic { display: block; width: 92px; height: 92px; max-width: 100%; margin: 0 auto; pointer-events: none; transition: transform .15s; }
@@ -190,11 +191,22 @@ form .row .tip { align-self: center; }
 .box b { display: block; font-size: 13px; }
 .box small { display: block; }
 .price { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; }
-.sure { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-.sure li { padding: 6px 4px 7px; border: 2px solid #d3aef4; border-radius: 11px; line-height: 1.3; text-align: center; }
+.sure { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.promise { display: block; margin: 9px 0 3px; }
+.sure li { padding: 6px 3px 7px; border: 2px solid #b9c6cf; border-radius: 11px; line-height: 1.3; text-align: center; }
+.sure .c2 { border-color: #d3aef4; }
 .sure .c3 { border-color: #f1c14b; }
 .sure :is(small, b) { display: block; }
 .sure b { font-size: 13px; }
+.salt { display: flex; align-items: center; gap: 9px; margin-top: 8px; padding: 5px 9px 5px 6px; border-radius: 11px; background: var(--box); }
+.salt > .pic { width: 40px; height: 40px; flex: none; }
+.salt > div { flex: 1; min-width: 0; line-height: 1.3; }
+.salt > div > :is(b, small) { display: block; }
+.salt.on small b { color: var(--deep, inherit); }
+.box.salted { position: relative; }
+.box.salted::after { content: ''; position: absolute; left: 50%; top: 33px; width: 2px; height: 2px; border-radius: 50%; pointer-events: none; filter: drop-shadow(0 0 1px #7a5c48); animation: sprinkle .5s ease-out;
+  box-shadow: -3px -12px 0 0.4px #fff, 18px 3px 0 0.1px #fff, 2px 4px 0 0.6px #fff, 7px -10px 0 0.1px #fff, 12px -6px 0 0.4px #fff, 11px 1px 0 0.7px #fff, 25px 6px 0 0.2px #fff, 23px -1px 0 0.1px #fff, 20px 6px 0 0.6px #fff, 17px -6px 0 0.2px #fff, -6px -4px 0 0.3px #fff, 1px 4px 0 0.5px #fff, 23px -4px 0 0.4px #fff, -11px -10px 0 0.5px #fff, -4px 4px 0 0.3px #fff, 12px -3px 0 0.1px #fff, 2px -1px 0 0.6px #fff, 31px 5px 0 0.3px #fff, -16px -5px 0 0.6px #fff, 21px -4px 0 0.6px #fff, 6px -5px 0 0.5px #fff, -12px 8px 0 0.6px #fff, 13px -6px 0 0.6px #fff, -2px -2px 0 0.1px #fff, -9px -1px 0 0.0px #fff, -4px 7px 0 0.2px #fff; }
+@keyframes sprinkle { from { transform: translateY(-16px); opacity: 0; } }
 .ghost { position: fixed; left: -40px; top: -40px; width: 80px; height: 80px; pointer-events: none; z-index: 9; filter: drop-shadow(0 6px 5px #3b241755); }
 .map { position: relative; margin-top: 10px; border-radius: 11px; background: #4b3a63 linear-gradient(#57477a, #3c2f52); overflow: hidden; }
 .map svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; font-weight: 700; }

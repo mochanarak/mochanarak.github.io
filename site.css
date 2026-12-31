@@ -1,3 +1,7 @@
+/* The pointer is the streamer's hand in the play areas: open, or holding something. The pictures are twice as big as they are shown (Tools/blender/cursors.py). */
+:root { --hand: image-set(url(hand.png) 2x) 24 23, grab; --hold: image-set(url(hold.png) 2x) 21 19, grabbing; }
+#play { cursor: var(--hand); }
+#edit, #site { cursor: default; }
 /* The lines and handles for placing things, over the stream and over the play area next to a wide panel (place.js). Only the streamer needs them. */
 #edit { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 #edit .floor { fill: #ffb0474d; stroke: #fff; stroke-width: 3; vector-effect: non-scaling-stroke; }

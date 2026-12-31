@@ -174,13 +174,13 @@ export function inside(poly, p) {
 }
 
 const HOME = 0.77;                                      // where he sleeps as long as his bed was not moved: this far to the right, minus half a metre
-/** Everything Unity needs. full: draw on the whole picture, for boxes that come from far above. tall: how high the highest of his things is, in metres. */
-export function stage(floor, aspect, full = false, tall = 0) {
+/** Everything Unity needs. full: draw on the whole picture, for boxes that come from far above. tall: how high the highest of his things is, in metres. hats: how much higher his head reaches with several of them on it. */
+export function stage(floor, aspect, full = false, tall = 0, hats = 0) {
   const cam = camera(floor, aspect), poly = walkable(floor, aspect);
   const low = Math.max(...floor.corners.map(c => c[1]));
   const home = inside(poly, [cam.toFloor(HOME, low).s - 0.5, cam.toFloor(0.5, low).d + 0.6]);       // not so far in front that his bed is cut off
   const shape = ground(floor, cam);
-  const tops = [...[...shape, ...poly].map(p => cam.toScreen(p[0], p[1], 1.5).v), ...(tall > 1.2 ? poly.map(p => cam.toScreen(p[0], p[1] + 0.85, tall + 0.06).v) : [])], sides = shape.map(p => cam.toScreen(p[0], p[1]));
+  const tops = [...[...shape, ...poly].map(p => cam.toScreen(p[0], p[1], 1.5 + hats).v), ...(tall > 1.2 ? poly.map(p => cam.toScreen(p[0], p[1] + 0.85, tall + 0.06).v) : [])], sides = shape.map(p => cam.toScreen(p[0], p[1]));
   const clamp = x => Math.min(1, Math.max(0, x));
   const box = full ? { x: 0, y: 0, w: 1, h: 1 } : (() => {
     const x = clamp(Math.min(...sides.map(p => p.u - 0.55 * p.scale / aspect))), y = clamp(Math.min(...tops));

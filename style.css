@@ -10,7 +10,7 @@ body.room { background: #cfd8d3 linear-gradient(#dfe7e4 62%, #bccabf 62%); }
 body.green { background: #00b140; }
 /* The part of the page that Mocha has: all of it, or what the menu leaves free. */
 #play { position: fixed; inset: 0; overflow: hidden; }
-#stage { position: absolute; display: block; outline: none; visibility: hidden; }
+#stage { position: absolute; display: block; outline: none; visibility: hidden; cursor: inherit !important; }      /* Unity sets it to an arrow */
 
 /* ------------------------------------------------ the info card. Everything here grows with the height of the stream */
 /* Behind him and all of his things, but in front of the floor: that leaves this place free, see card() in app.js. */

@@ -3,7 +3,7 @@
 import { about } from './about.js';
 import { UPGRADES } from './items.js';
 import { say } from './lang.js';
-import { frame, nameOf } from './things.js';
+import { frame, nameOf, placeOf } from './things.js';
 import { button, el, icon } from './ui.js';
 
 /** The streamer's material, and how much of it is needed. now: { site, stuff, using }, site may be nothing. using: what the hammer has not put in yet. */
@@ -27,7 +27,7 @@ export function foreman(yard, { get, ...does }) {
   yard.append(box);
   const shut = () => { box.hidden = true; clearInterval(timer); key = ''; };
   const draw = () => {
-    const now = get(), site = now?.site?.slot === on ? now.site : null, tray = now?.trays?.[on];
+    const now = get(), site = now?.site && placeOf(now.site) === on ? now.site : null, tray = now?.trays?.[on];
     if (!site && !tray) return shut();
     const f = frame(now.view, now.all[on]), wide = yard.clientWidth, half = Math.min(135, wide / 2);
     box.style.left = Math.min(Math.max((f.x + f.w / 2) * wide, half + 6), wide - half - 6) + 'px';
@@ -44,7 +44,7 @@ export function foreman(yard, { get, ...does }) {
   return kind => {
     const now = get(), again = !box.hidden && kind === on;
     shut();
-    if (again || !kind || !now || kind !== now.site?.slot && !now.trays?.[kind]) return;
+    if (again || !kind || !now || !(now.site && placeOf(now.site) === kind) && !now.trays?.[kind]) return;
     on = kind;
     box.hidden = false;
     draw();

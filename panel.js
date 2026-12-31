@@ -191,13 +191,14 @@ const views = {
       g.set.cheat && el('ul', { className: 'feels cheats' },
         feels('bones', say('Bones', 'กระดูก'), null, number(g.bones), ['+10', 'bones', 10], ['+100', 'bones', 100]),
         feels('ticket', say('Golden tickets', 'ตั๋วทอง'), null, number(g.tickets), ['+1', 'tickets', 1], ['+10', 'tickets', 10]),
+        feels('salt', say('Salt', 'เกลือ'), null, number(g.salt), ['+10', 'salt', 10], ['+100', 'salt', 100]),
         feels('wood', say('Material', 'วัสดุ'), null, number(g.stuff), ['+10', 'stuff', 10], ['+50', 'stuff', 50]),
         feels('star', 'Level', null, number(g.level), ['+1', 'level']),
         feels('calendar', say('Day', 'วันที่'), null, number(g.days), [say('Next day', 'ข้ามวัน'), 'day']),
-        feels('gold', say('Next box', 'กล่องถัดไป'), null, '', [RARE[2], 'epic'], [RARE[3], 'legend']),
+        feels('gold', say('Next box', 'กล่องถัดไป'), null, '', [say('Item', 'ของ'), 'sure'], [RARE[2], 'epic'], [RARE[3], 'legend']),
         feels('clover', say('Items', 'ของ'), null, `${ITEMS.filter(i => g.items[i.id]).length} / ${ITEMS.length}`, [say('Get all', 'เอาครบ'), 'items'], [say('Build all', 'สร้างครบ'), 'built'])),
       g.set.cheat && fold('every board', say(`All leaderboards (${BOARDS.length})`, `อันดับทั้งหมด (${BOARDS.length})`), everyBoard),
-      g.set.cheat && fold('every thing', say(`All items and material (${ALL.length})`, `ของและวัสดุทั้งหมด (${ALL.length})`), everyThing)));
+      g.set.cheat && fold('every thing', say(`All items, material and salt (${ALL.length})`, `ของ วัสดุ และเกลือทั้งหมด (${ALL.length})`), everyThing)));
     out.push(card([say("Today's quests", 'Quest วันนี้'), !s.counts && el('small', { className: 'when' }, say('Only while you stream', 'นับตอนสตรีม')), g.allDone && tip(say('Bonus quests keep coming as long as you stream.', 'ระหว่างสตรีมจะมี Quest โบนัสมาเรื่อย ๆ'))], el('ul', { className: 'quests' },
       ...g.quests.map(q => el('li', { className: q.done ? 'done' : '' },
         el('span', {}, (q.bonus ? say('Bonus: ', 'โบนัส: ') : '') + questText(q)), brings(q.bonus ? { bones: B.bonusBones } : { bones: B.questBones, stuff: s.wanting && B.loot.quest }),
@@ -215,7 +216,7 @@ const views = {
   boxes() {
     const g = s.game, all = s.can.bones + s.can.ticket, [plain, , gold] = B.boxes;
     const box = (pay, look, name, price, note) => {
-      const e = el('button', { type: 'button', className: `box ${pay} ${hand?.pay === pay ? 'held' : ''}`, disabled: busy || !s.can[pay], 'data-key': 'box ' + pay }, look, el('b', {}, name), el('span', { className: 'price' }, extra(pay === 'ticket' ? 'ticket' : 'bones'), price), el('small', {}, note));
+      const e = el('button', { type: 'button', className: `box ${pay} ${hand?.pay === pay ? 'held' : ''} ${pay === 'bones' && g.salted ? 'salted' : ''}`, disabled: busy || !s.can[pay], 'data-key': 'box ' + pay }, look, el('b', {}, name), el('span', { className: 'price' }, extra(pay === 'ticket' ? 'ticket' : 'bones'), price), el('small', {}, note));
       e.onpointerdown = ev => grab(pay, e, ev);
       e.onclick = c => {
         const back = hand?.pay === pay;
@@ -236,12 +237,14 @@ const views = {
       el('h2', {}, icon(s.event.icon), s.event.name, el('small', {}, stillOpen(s.event.until))),
       el('ul', {}, ...s.event.up.map(([id, x]) => {
         const { name, rare } = ITEM[id], found = !!g.items[id], text = [`${name}: ${RARE[rare]}`, ...about(id, g.items)];
-        return el('li', { className: `c${rare} ${found ? 'found' : ''}`, tabIndex: 0, 'aria-label': [...text, chance(x), found && say('you have it', 'มีแล้ว')].filter(Boolean).join('. '), 'data-key': 'up ' + id }, picture(id), el('span', {}, (found ? '✓ ' : '') + name), el('b', {}, chance(x)), el('span', { className: 'pop', 'aria-hidden': 'true' }, ...text.map(t => el('span', {}, t))));
+        return el('li', { className: `c${rare} ${found ? 'found' : ''}`, tabIndex: 0, 'aria-label': [...text, found ? say('you have it', 'มีแล้ว') : chance(x)].filter(Boolean).join('. '), 'data-key': 'up ' + id }, picture(id), el('span', {}, (found ? '✓ ' : '') + name), found || !x ? null : el('b', {}, chance(x)), el('span', { className: 'pop', 'aria-hidden': 'true' }, ...text.map(t => el('span', {}, t))));
       })));
     return [
       event,
       card([busy ? say('Mocha is on it', 'มอคค่ากำลังแกะกล่อง') : say('A box for Mocha', 'กล่องของมอคค่า'), tip(beside() ? say('Take a box and drop it where Mocha plays.', 'หยิบกล่องไปปล่อยในสนามของมอคค่า') : say('Click a box to give it to Mocha.', 'คลิกกล่องเพื่อส่งให้มอคค่า'))], shelf,
-        el('ul', { className: 'sure' }, ...[[2, s.sure.epic, say('or better', 'ขึ้นไป')], [3, s.sure.legend, '']].map(([rare, n, more]) => el('li', { className: 'c' + rare }, el('small', {}, say('Guaranteed ', 'การันตี ') + RARE[rare] + (more && ' ' + more)), el('b', {}, n === 1 ? say('next box!', 'กล่องถัดไป!') : say(`within ${n} boxes`, `ภายใน ${n} กล่อง`))))),
+        el('small', { className: 'promise' }, say('Guaranteed within', 'การันตีภายใน')),
+        el('ul', { className: 'sure' }, ...[[0, s.sure.item, say('Item', 'ของ')], [2, s.sure.epic, say('Epic or better', 'Epic ขึ้นไป')], [3, s.sure.legend, RARE[3]]].filter(([rare]) => ITEMS.some(i => i.rare >= rare && !g.items[i.id])).map(([rare, n, what]) => el('li', { className: 'c' + rare }, el('small', {}, what), el('b', {}, n === 1 ? say('next box!', 'กล่องถัดไป!') : say(`${n} boxes`, `${n} กล่อง`))))),
+        saltRow(),
         all > 1 ? row(button(say(`Open all ${all}`, `เปิดทั้งหมด ${all} กล่อง`), () => send('openAll'), 'main', { disabled: busy })) : null),
       got && results(),
     ];
@@ -351,6 +354,13 @@ const views = {
 const chance = x => (x * 100).toFixed(2) + '%';
 /** What one gets for something: pictures with numbers. */
 const brings = ({ bones, ticket, stuff }) => el('span', { className: 'gives' }, bones ? el('span', { title: say('bones', 'กระดูก') }, ...plus(bones, 'bones')) : null, ticket ? el('span', { title: say('golden ticket', 'ตั๋วทอง') }, ...plus(ticket, 'ticket')) : null, stuff ? el('span', { title: say('material', 'วัสดุ') }, ...plus(stuff, 'wood')) : null);
+/** Salt from the boxes with nothing in them. Over the next box it brings luck. */
+function saltRow() {
+  const { salt, salted } = s.game;
+  if (!salt && !salted) return null;
+  return el('div', { className: 'salt' + (salted ? ' on' : '') }, extra('salt'), el('div', {}, el('b', {}, `${say('Salt', 'เกลือ')} ${number(salt)}`), el('small', {}, say('Item chance ', 'โอกาสได้ของ '), el('b', {}, Math.round(s.luck * 100) + '%'))),
+    button(salted ? say('On the box', 'โรยแล้ว') : say(`Shake ${B.shakeSalt}`, `โรย ${B.shakeSalt}`), () => send('shake'), 'tiny' + (s.shakes ? ' main' : ''), { disabled: busy || !s.shakes, 'data-key': 'shake' }));
+}
 const secret = () => el('span', { className: 'secret', title: say('Not found yet', 'ยังไม่เจอ') }, '?');
 /** The rewards he can offer now. Those for sport stay a secret until he has the thing for it, found and built. */
 const offers = () => REWARDS.filter(r => !r.gear || s.game.items[r.gear] && !s.plans.includes(r.gear));
@@ -396,7 +406,7 @@ function connect(t) {
 /** One thing in the closet. For the bowls also what it belongs to, and how good that is now: those cannot be put away, only made better. */
 function tile(i, of, level) {
   const g = s.game;
-  const plan = s.plans.includes(i.id), on = (plan ? s.site?.id : g.worn[i.slot]) === i.id, all = pieces(i.id), done = g.built[i.id] ?? 0;
+  const plan = s.plans.includes(i.id), on = plan ? s.site?.id === i.id : g.worn.includes(i.id), all = pieces(i.id), done = g.built[i.id] ?? 0;
   const text = [plan && (on ? say(`Under construction: ${done} of ${all} pieces. Click to use your material.`, `กำลังสร้าง ${done}/${all} ชิ้น คลิกเพื่อใช้วัสดุ`) : of ? say(`${done} of ${all} pieces. Click to start building.`, `สร้างแล้ว ${done}/${all} ชิ้น คลิกเพื่อเริ่มสร้าง`) : say(`Still a plan: ${done} of ${all} pieces. Click to put it down and start building.`, `ยังเป็นแบบแปลน ${done}/${all} ชิ้น คลิกเพื่อวางแล้วเริ่มสร้าง`)), of && `${of}: Level ${level}`, ...about(i.id, g.items)].filter(Boolean);
   return el('button', { type: 'button', className: `item c${i.rare} ${on ? 'on' : ''} ${plan ? 'plan' : ''} ${of && !plan ? 'made' : ''}`, 'aria-pressed': String(on), 'data-key': i.id, 'aria-label': [`${i.name}, ${RARE[i.rare]}`, ...text].join('. '), onclick: () => { seek = plan; if (plan && on) render(true); else send('wear', i.id); } }, of ? el('small', { className: 'lv' }, `Lv. ${level}`) : null, picture(i.id), el('span', {}, i.name), plan ? el('i', { className: 'done', css: { '--done': done / all } }, icon('hammer')) : null,
     text.length ? el('span', { className: 'tail', 'aria-hidden': 'true' }, el('span', { className: 'pop' }, el('b', {}, `${i.name} · ${RARE[i.rare]}`), ...text.map(t => el('span', {}, t)))) : null);
@@ -433,15 +443,19 @@ function everyBoard() {
     button(say('Show', 'แสดง'), () => send('debug', 'board', b.id), 'tiny', { 'data-key': 'show ' + b.id }))));
 }
 function everyThing() {
-  const g = s.game, { loot } = B, luck = x => (x < 1 ? Math.round(x * 100) + '%' : `+${x}`);
+  const g = s.game, { loot } = B, luck = x => (x < 1 ? Math.round(x * 100) + '%' : `+${x}`), part = x => Math.round(x * 100) + '%';
+  const from = [[loot.quest, say('a quest', 'Quest')], [loot.allDone, say('all three quests', 'ครบสาม Quest')], [loot.bonus, say('a bonus quest', 'Quest โบนัส')], [loot.wish, say('a granted wish', 'ทำตามคำขอ')]].filter(([n]) => n).map(([n, what]) => `, ${what} ${luck(n)}`).join('');
   const line = (n, look, name, rare, text, act) => el('li', { className: rare === null ? '' : 'c' + rare }, el('i', {}, n), look, el('div', {}, el('b', {}, name), ...text.filter(Boolean).map(t => el('small', {}, t))), act);
   let n = 0;
   return el('ul', { className: 'every' },
     line('', icon('wood'), say('Material', 'วัสดุ'), null, [
-      say(`From: a new item ${luck(loot.box)}, a double ${luck(loot.double)}, a quest ${luck(loot.quest)}, all three quests ${luck(loot.allDone)}, a bonus quest ${luck(loot.bonus)}, a granted wish ${luck(loot.wish)}. ${B.startLoot} at the start.`, `ได้จาก: ของใหม่ ${luck(loot.box)}, ของซ้ำ ${luck(loot.double)}, Quest ${luck(loot.quest)}, ครบสาม Quest ${luck(loot.allDone)}, Quest โบนัส ${luck(loot.bonus)}, ทำตามคำขอ ${luck(loot.wish)} เริ่มเกมมี ${B.startLoot}`),
+      say(`From: ${part(B.stuffChance)} of the boxes, 1 to ${B.stuffMost}${from}. ${B.startLoot} at the start.`, `ได้จาก: กล่อง ${part(B.stuffChance)} ครั้งละ 1-${B.stuffMost} ชิ้น${from} เริ่มเกมมี ${B.startLoot}`),
       say(`Everything together takes ${Object.values(BUILD).reduce((a, b) => a + b, 0)}.`, `สร้างครบทุกอย่างใช้ ${Object.values(BUILD).reduce((a, b) => a + b, 0)}`)], null),
+    line('', icon('salt'), say('Salt', 'เกลือ'), null, [
+      say(`From: the other boxes. ${B.salt.map(x => `+${x.n} (${x.chance}%)`).join(', ')}.`, `ได้จาก: กล่องที่ไม่มีของ ${B.salt.map(x => `+${x.n} (${x.chance}%)`).join(', ')}`),
+      say(`Items: ${part(B.itemChance)} of the boxes, ${B.shakeTimes} times as likely with ${B.shakeSalt} salt, within ${B.itemWithin} boxes at the latest.`, `ของ: ${part(B.itemChance)} ของกล่อง โรยเกลือ ${B.shakeSalt} ได้ ${B.shakeTimes} เท่า การันตีภายใน ${B.itemWithin} กล่อง`)], null),
     ...ALL.flatMap((i, at) => {
-      const part = !!UPGRADES[i.slot], has = part || !!g.items[i.id], open = pieces(i.id) > (g.built[i.id] ?? 0), on = g.worn[i.slot] === i.id, set = SETS.find(c => c.items.includes(i.id)), when = EVENTS.filter(e => e.up.includes(i.id)).map(e => e.name);
+      const part = !!UPGRADES[i.slot], has = part || !!g.items[i.id], open = pieces(i.id) > (g.built[i.id] ?? 0), on = g.worn.includes(i.id), set = SETS.find(c => c.items.includes(i.id)), when = EVENTS.filter(e => e.up.includes(i.id)).map(e => e.name);
       const act = (text, ...what) => button(text, () => send(...what), 'tiny', { 'data-key': 'every ' + i.id });
       return [i.slot !== ALL[at - 1]?.slot && el('h3', {}, SLOTS[i.slot] ?? say('His bowls', 'ชามของมอค')), line(++n, picture(i.id), i.name, i.rare, [
         [RARE[i.rare], pieces(i.id) && say(`${pieces(i.id)} pieces to build`, `สร้าง ${pieces(i.id)} ชิ้น`), set && say(`collection ${set.name}`, `ชุด${set.name}`)].filter(Boolean).join(' · '),
@@ -451,12 +465,14 @@ function everyThing() {
 }
 
 function results() {
-  return card(got.length > 1 ? say(`${got.length} things, ${got.filter(g => g.isNew).length} new`, `ได้ ${got.length} ชิ้น ของใหม่ ${got.filter(g => g.isNew).length}`) : say(`In the ${B.boxes[got[0].kind].name}`, `ใน${B.boxes[got[0].kind].name}มี`),
-    el('ul', { className: 'got' }, ...[...got].sort((a, b) => ITEM[b.id].rare - ITEM[a.id].rare).map(g => {
-      const i = ITEM[g.id], plan = s.plans.includes(g.id), on = (plan ? s.site?.id : s.game.worn[i.slot]) === g.id, text = about(g.id, s.game.items);
+  const things = got.filter(g => g.rare >= 0), sum = what => got.reduce((n, g) => n + (g[what] ?? 0), 0), salt = sum('salt'), stuff = sum('stuff');
+  const more = (id, name, n) => n > 0 && el('li', { className: 'c0' }, icon(id), el('div', {}, el('b', {}, name)), el('b', {}, '+' + number(n)));
+  return card(got.length > 1 ? say(`${got.length} boxes, ${things.length} ${things.length === 1 ? 'item' : 'items'}`, `เปิด ${got.length} กล่อง ได้ของ ${things.length} ชิ้น`) : say(`In the ${B.boxes[got[0].kind].name}`, `ใน${B.boxes[got[0].kind].name}มี`),
+    el('ul', { className: 'got' }, ...things.sort((a, b) => b.rare - a.rare).map(g => {
+      const i = ITEM[g.id], plan = s.plans.includes(g.id), on = plan ? s.site?.id === g.id : s.game.worn.includes(g.id), text = about(g.id, s.game.items);
       return el('li', { className: 'c' + i.rare }, picture(g.id), el('div', {}, el('b', {}, i.name), el('small', {}, RARE[i.rare], g.isNew ? (plan ? say(', a new plan', ' แบบแปลนใหม่') : say(', new', ' ของใหม่')) : say(', again', ' ซ้ำ'), ' ', ...gains(g))), button(plan ? (on ? say('Put down', 'วางแล้ว') : say('Put it down', 'วางเลย')) : on ? say('In use', 'ใช้อยู่') : say('Use it', 'ใช้เลย'), () => on || send('wear', g.id), 'tiny', { disabled: on }),
         text.length ? el('span', { className: 'pop', 'aria-hidden': 'true' }, ...text.map(t => el('span', {}, t))) : null);
-    })), ...REWARDS.filter(r => got.some(g => g.isNew && g.id === r.gear) && !s.plans.includes(r.gear)).map(r => el('p', { className: 'unlock' }, icon(r.gear), el('span', {}, say('New reward: ', 'ปลดล็อก Reward: '), el('b', {}, r.title)),
+    }), more('wood', say('Material', 'วัสดุ'), stuff), more('salt', say('Salt', 'เกลือ'), salt)), ...REWARDS.filter(r => got.some(g => g.isNew && g.id === r.gear) && !s.plans.includes(r.gear)).map(r => el('p', { className: 'unlock' }, icon(r.gear), el('span', {}, say('New reward: ', 'ปลดล็อก Reward: '), el('b', {}, r.title)),
       s.twitch.name === 'live' && unlocked().includes(r) ? button(say('Add', 'เพิ่ม'), () => send('add', [r.id]), 'tiny main') : null)),
     ...got.filter(g => g.set).map(g => el('p', {}, extra('ticket'), say(` Collection complete: ${g.set}. You got a golden ticket!`, ` สะสมครบชุด: ${g.set} ได้ตั๋วทอง 1 ใบ!`))));
 }
@@ -541,7 +557,6 @@ function take(pay) {
     else if (hand.where) send('carry', pay, ...hand.where);
   }, 500) };
   document.body.append(ghost);
-  yard.style.cursor = 'grabbing';
   view.querySelector('.box.' + pay)?.classList.add('held');
 }
 
@@ -558,6 +573,7 @@ function hold(m) {
   const where = u >= 0 && u <= 1 && v >= 0 && v <= 1 ? [u, v] : null;
   if (!where && hand.where) send('cancel');
   hand.ghost.hidden = !!where;
+  yard.style.cursor = where ? 'none' : '';                                          // there the hand is in the picture, with the box
   hand.where = where;
   hand.moved = Date.now();
   if (where && hand.moved - hand.last > 30) { hand.last = hand.moved; send('carry', hand.pay, ...where); }
@@ -613,7 +629,7 @@ document.addEventListener('pointerdown', e => { if (e.button === 0 && typeOf(e.t
 document.addEventListener('click', e => { const t = typeOf(e.target); if (t && (t !== 'box' || !e.detail)) clicks.play(t, loud()); }, true);
 
 // ------------------------------------------------------------------ the play area next to a menu that stands alone
-if (!inside) pickable(yard, { scene: () => s?.awake && !busy && !hand && !placing && scene(), lift: k => { dragging = true; send('lift', k); }, move, put: () => { dragging = false; send('put'); }, outline: true,      // a click: what is being built, or how good a bowl is
+if (!inside) pickable(yard, { scene: () => s?.awake && !busy && !hand && !placing && { ...scene(), him }, lift: (...x) => { dragging = true; send('lift', ...x); }, rub: at => send('rub', at), move, put: () => { dragging = false; send('put'); }, outline: true,      // a click: what is being built, or how good a bowl is
   tap: foreman(yard, { get: () => s?.awake && !placing && { ...s, stuff: s.game.stuff, ...scene() }, craft: () => send('craft'), away: id => send('wear', id), place: id => send('wear', id) }) });
 const roomy = matchMedia('(min-width: 800px) and (min-height: 200px)'), low = matchMedia('(max-height: 199px)');       // low: pinned at the top of OBS, it is only a bar (glance.js)
 function watch() {
@@ -645,7 +661,9 @@ else {
 }
 $('low').title = big ? '' : say('Double-click: open the big window', 'ดับเบิลคลิก: เปิดหน้าต่างใหญ่');
 let fits = '';
-function live({ look, at, size: [w, h] }) {
+let him = null;                                       // where Mocha is in the picture
+function live({ look, at, size: [w, h], him: dog }) {
+  him = dog;
   const c = $('live'), now = [at.x, at.y, at.w, at.h, w, h, yard.clientWidth, look.width, look.height].join();
   if (now !== fits) {
     fits = now;

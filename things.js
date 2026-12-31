@@ -1,13 +1,16 @@
 // His things on the floor: where each of them stands, which one the pointer is on, and how the streamer moves them.
-// Saved are parts of the whole picture (u, v), only for things that were moved. Everything else finds its own place next to his bed.
+// There can be any number of them. Saved are parts of the whole picture (u, v), only for things that were moved. Everything else finds a free place by itself.
 import { inside } from './floor.js';
-import { ALL } from './items.js';
+import ITEMS, { ALL, UPGRADES } from './items.js';
 import { say } from './lang.js';
 import { el } from './ui.js';
 
-/** In this order in MochaBrain.cs. */
-export const THINGS = { bed: say('His bed', 'ที่นอน'), decor: say('Decoration', 'ของแต่งบ้าน'), feed: say('Food bowl', 'ชามข้าว'), water: say('Water bowl', 'ชามน้ำ'), gym: say('Sport', 'เครื่องออกกำลังกาย'), scale: say('Scales', 'ตาชั่ง') };
-/** What it is: the name of the item, or what kind of place it is while there is none. id: like in spots(), "Bowl+FeedTray". */
+/** What stands on the floor: things out of his boxes by their id, and his two bowls. "bed" is where he sleeps while he has none. */
+const SLOT = Object.fromEntries(ITEMS.filter(i => ['bed', 'decor', 'gym', 'scale'].includes(i.slot)).map(i => [i.id, i.slot]));
+export const THINGS = { bed: say('His bed', 'ที่นอน'), feed: say('Food bowl', 'ชามข้าว'), water: say('Water bowl', 'ชามน้ำ'), ...Object.fromEntries(ITEMS.filter(i => SLOT[i.id]).map(i => [i.id, i.name])) };
+/** Where something that is being built stands: a better bowl belongs to the bowl. */
+export const placeOf = ({ slot, id }) => (UPGRADES[slot] ? slot : id);
+/** What it is called. id: like in spots(), "Bowl+FeedTray". */
 export const nameOf = (kind, id) => ALL.find(i => i.id === id?.split('+')[0])?.name ?? THINGS[kind];
 // half as wide, how far it reaches to the front and to the back of its place, how high: himself while there is no bed, and anything Unity has not told about
 const NAP = [0.42, 0.25, 0.25, 0.5], PLAIN = [0.2, 0.2, 0.2, 0.3];
@@ -40,28 +43,36 @@ function reachable(poly, [s, d], f) {
 }
 
 const touch = (a, b) => Math.abs(a.s - b.s) < a.w + b.w + GAP && a.d - a.f < b.d + b.b && b.d - b.f < a.d + a.b;
-/** The nearest free place: two things never stand in each other. */
-function free(poly, me, others) {
-  const p = reachable(poly, [me.s, me.d], me.deep), bad = q => others.some(o => touch({ ...me, s: q[0], d: q[1] }, o));
-  if (!bad(p)) return p;
-  const far = q => Math.hypot(q[0] - p[0], q[1] - p[1]);
-  return others.flatMap(o => [-1, 1].map(way => reachable(poly, [o.s + way * (o.w + me.w + GAP + 0.002), p[1]], me.deep))).filter(q => !bad(q)).sort((a, b) => far(a) - far(b))[0] ?? p;
+/** The nearest free place: two things never stand in each other. When his floor is full they have to: stay: then it stays right there, otherwise it goes where it is least in the way and not half outside the picture. */
+function free(poly, me, others, stay) {
+  const p = reachable(poly, [me.s, me.d], me.deep), far = q => Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const [low, high] = reach(poly), out = q => (stay ? 0 : Math.max(0, low - q[0] + me.w - 0.45, q[0] + me.w - 0.45 - high));
+  const clash = q => out(q) + others.reduce((n, o) => { const at = { ...me, s: q[0], d: q[1] }; return n + (touch(at, o) ? (at.w + o.w + GAP - Math.abs(at.s - o.s)) * (o.bowl ? 6 : 1) : 0); }, 0);      // nothing hides his food
+  if (!clash(p)) return p;
+  const all = [...others.flatMap(o => [-1, 1].map(way => o.s + way * (o.w + me.w + GAP + 0.002))), ...(stay ? [] : [low + me.w - 0.45, high - me.w + 0.45])].map(s => reachable(poly, [s, p[1]], me.deep)).map(q => ({ q, bad: clash(q), far: far(q) }));
+  const best = all.filter(x => !x.bad).sort((a, b) => a.far - b.far)[0] ?? (stay ? null : all.sort((a, b) => a.bad - b.bad || a.far - b.far)[0]);
+  return best?.q ?? p;
 }
 
 /** Half as wide, how far to the front and back, how high. Several things in one place, like a bowl with what stands behind it: "Bowl+FeedTray+Feeder". */
 function room(id, size) { const all = id.split('+').map(x => size[x]).filter(Boolean); return all.length ? [0, 1, 2, 3].map(i => Math.max(...all.map(r => r[i]))) : null; }
 
-/** Where everything stands. view: from stage(). places: what the streamer has moved. has: which thing it is, '' for none. size: from Unity. */
-export function spots({ cam, poly, home }, places, has, size = {}) {
+/** Where everything stands. view: from stage(). places: what the streamer has moved. has: { feed: 'Bowl+FeedTray', water: '', things: [ids, in the order they were put down] }. size: from Unity.
+ *  Returns { place: { id, s, d, ... } }, see THINGS. */
+export function spots({ cam, poly, home }, places, { feed = '', water = '', things = [] }, size = {}) {
+  const first = slot => things.find(id => SLOT[id] === slot), decor = first('decor'), aside = !!decor && !places[decor];
   const behind = far => { const p = inside(poly, [home[0] - far, home[1]]); return [p[0], deep(poly, between(p[0], ...reach(poly)), p[1])[1] + 0.25]; };
-  const bowls = behind(has.decor && !places.decor ? 2.55 : 1.75), all = {}, there = [], half = Math.max(0.27, ((room(has.feed ?? '', size)?.[0] ?? 0) + (room(has.water ?? '', size)?.[0] ?? 0) + GAP) / 2 + 0.005);
-  const own = { bed: [home[0], home[1] + 0.02], decor: behind(1.25), feed: [bowls[0] - half, bowls[1]], water: [bowls[0] + half, bowls[1]], scale: behind(has.decor && !places.decor ? 3.6 : 2.8), gym: behind(has.decor && !places.decor ? 5 : 4.2) };
-  for (const k of Object.keys(THINGS).sort((a, b) => !!places[b] - !!places[a])) {             // what was moved comes first, the rest makes way
-    const at = places[k] && cam.toFloor(...places[k]), [w, f, b, h] = room(has[k] ?? '', size) ?? (k === 'bed' ? NAP : PLAIN);
-    const me = { id: has[k], s: at ? at.s : own[k][0], d: at ? at.d : own[k][1] + (k === 'gym' ? 1 : 0), w, f, b, h, deep: k === 'gym' ? f : 0 };      // sport: as far back as it may stand
-    [me.s, me.d] = free(poly, me, there);
+  const bowls = behind(aside ? 2.55 : 1.75), all = {}, there = [], half = Math.max(0.27, ((room(feed, size)?.[0] ?? 0) + (room(water, size)?.[0] ?? 0) + GAP) / 2 + 0.005);
+  const own = { bed: [home[0], home[1] + 0.02], decor: behind(1.25), feed: [bowls[0] - half, bowls[1]], water: [bowls[0] + half, bowls[1]], scale: behind(aside ? 3.6 : 2.8), gym: behind(aside ? 5 : 4.2) };
+  const bed = first('bed') ?? 'bed', start = [bed, decor, 'feed', 'water', first('gym'), first('scale')].filter(Boolean);
+  const order = [...start, ...things.filter(id => !start.includes(id))].sort((a, b) => !!places[b] - !!places[a]);        // what was moved comes first, the rest makes way
+  for (const k of order) {
+    const id = k === 'feed' ? feed : k === 'water' ? water : k === 'bed' ? '' : k, kind = SLOT[k] ?? k;
+    const at = places[k] && cam.toFloor(...places[k]), [w, f, b, h] = room(id, size) ?? (kind === 'bed' ? NAP : PLAIN);
+    const me = { id, s: at ? at.s : own[kind][0], d: at ? at.d : own[kind][1] + (kind === 'gym' ? 1 : 0), w, f, b, h, deep: kind === 'gym' ? f : 0, bowl: k === 'feed' || k === 'water' };      // sport: as far back as it may stand
+    [me.s, me.d] = free(poly, me, there, !!at);
     all[k] = me;
-    if (has[k] || k === 'bed') there.push(me);
+    if (id || k === 'bed') there.push(me);
   }
   return all;
 }
@@ -69,8 +80,9 @@ const reach = poly => [Math.min(...poly.map(p => p[0])) + 1e-4, Math.max(...poly
 
 /** One thing follows the hand, the others stay where they are. */
 export function carry({ cam, poly }, all, kind, [u, v]) {
+  if (!all[kind]) return all;                         // it was put away meanwhile
   const f = cam.toFloor(u, v), me = { ...all[kind], s: f.s, d: f.d };
-  [me.s, me.d] = free(poly, me, Object.keys(all).filter(k => k !== kind && (all[k].id || k === 'bed')).map(k => all[k]));
+  [me.s, me.d] = free(poly, me, Object.keys(all).filter(k => k !== kind && (all[k].id || k === 'bed')).map(k => all[k]), true);
   return { ...all, [kind]: me };
 }
 
@@ -90,15 +102,20 @@ export function hit(view, all, [u, v], least) {
   return near.filter(n => n[1] <= 0.5).sort((a, b) => a[1] - b[1])[0]?.[0] ?? '';
 }
 
-/** The pointer can pick up his things in a play area. scene(): { view, all }, or nothing while they cannot be moved.
- *  outline: show what the pointer is on. Not in OBS, viewers would see it. tap(kind): a click on one of them that moves nothing, or '' for a click anywhere else. */
-export function pickable(yard, { scene, lift, move, put, outline, tap }) {
+/** Is the pointer on Mocha? him: his middle and half his size, as parts of the picture. Without the corners, he is round. */
+export const onHim = (him, [u, v]) => !!him && Math.abs((u - him.x) / him.w) ** 3 + Math.abs((v - him.y) / him.h) ** 3 < 1;
+
+/** The pointer is the streamer's hand in a play area: it picks up his things, and it strokes him. scene(): { view, all, him }, or nothing while that is not possible.
+ *  outline: show what the pointer is on. Not in OBS, viewers would see it. tap(kind): a click on one of his things that moves nothing, or '' for a click anywhere else.
+ *  lift(kind, place), rub(place), rub(): the hand lets go. While the hand does something it is in the picture itself, so the pointer hides. */
+export function pickable(yard, { scene, lift, move, put, rub, outline, tap }) {
   const grip = el('div', { id: 'grip', hidden: true });
-  let held = null, over = '';
+  let held = null, over = '', hiding = 0, still = 0;
+  const pointer = shape => { clearTimeout(hiding); yard.style.cursor = shape; if (shape) hiding = setTimeout(() => { yard.style.cursor = 'none'; }, 120); };
   yard.append(grip);
   const at = e => { const r = yard.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
   const show = (k, s) => {
-    if (k !== over) { yard.style.cursor = k ? held?.on ? 'grabbing' : 'grab' : ''; over = k; }
+    over = k;
     grip.hidden = !k || !outline;
     if (grip.hidden) return;
     const f = frame(s.view, s.all[k], 26 / yard.clientHeight);
@@ -106,23 +123,38 @@ export function pickable(yard, { scene, lift, move, put, outline, tap }) {
     const name = nameOf(k, s.all[k].id);
     if (grip.textContent !== name) grip.replaceChildren(el('span', {}, name));
   };
-  const look = e => { const s = scene(); show(s ? hit(s.view, s.all, at(e), 26 / yard.clientHeight) : '', s); };
+  const look = e => { const s = scene(); show(s && !onHim(s.him, at(e)) ? hit(s.view, s.all, at(e), 26 / yard.clientHeight) : '', s); };
   yard.addEventListener('pointerdown', e => {
-    const s = !held && !e.button && scene(), p = at(e), kind = s && hit(s.view, s.all, p, 26 / yard.clientHeight);
+    const s = !held && !e.button && scene(), p = at(e), kind = s && (onHim(s.him, p) ? 'him' : hit(s.view, s.all, p, 26 / yard.clientHeight));
     if (!kind) return tap?.('');
     e.preventDefault();
+    if (kind === 'him') {
+      tap?.('');
+      show('');
+      held = { kind, p, last: performance.now() };
+      yard.setPointerCapture(e.pointerId);
+      pointer('var(--hand)');
+      rub(p);
+      still = setInterval(() => rub(held.p), 500);                                            // also while the hand rests on him
+      return;
+    }
     const from = where(s.view, s.all[kind]);
     held = { kind, x: e.clientX, y: e.clientY, by: [from[0] - p[0], from[1] - p[1]], on: false };
     yard.setPointerCapture(e.pointerId);
   });
   yard.addEventListener('pointermove', e => {
     if (!held) return look(e);
+    if (held.kind === 'him') {
+      held.p = at(e);
+      if (performance.now() - held.last > 30) { held.last = performance.now(); rub(held.p); }
+      return;
+    }
     if (!held.on) {
       if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < 4) return;                     // only a click
       held.on = true;
-      yard.style.cursor = 'grabbing';
+      pointer('var(--hold)');
       tap?.('');
-      lift(held.kind);
+      lift(held.kind, at(e));
     }
     const p = at(e);
     move(held.kind, [p[0] + held.by[0], p[1] + held.by[1]]);
@@ -134,9 +166,10 @@ export function pickable(yard, { scene, lift, move, put, outline, tap }) {
     const { on, kind } = held;
     held = null;
     over = '';
-    yard.style.cursor = '';
+    pointer('');
     grip.hidden = true;
-    if (on) put(); else tap?.(kind);
+    clearInterval(still);
+    if (kind === 'him') rub(); else if (on) put(); else tap?.(kind);
   };
   yard.addEventListener('lostpointercapture', end);
   yard.addEventListener('pointerleave', () => held || show(''));

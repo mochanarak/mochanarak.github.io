@@ -96,7 +96,8 @@ export class Hud {
 
   /** got: what came out of the boxes. */
   prize(got) {
-    const best = got.reduce((a, b) => (b.item.rare > a.item.rare ? b : a)), news = got.filter(g => g.isNew).length;
+    const best = got.reduce((a, b) => (b.rare > a.rare ? b : a)), news = got.filter(g => g.isNew).length, sum = what => got.reduce((n, g) => n + (g[what] ?? 0), 0), salt = sum('salt'), stuff = sum('stuff');
+    if (!best.item) return this.flash({ tone: 'r0', seconds: 3.5, icon: stuff ? 'wood' : 'salt', small: '', big: stuff ? say('Material', 'วัสดุ') : say('Salty!', 'เกลือ!'), end: [stuff ? plus(stuff, 'wood') : null, stuff && salt ? ' ' : null, salt ? plus(salt, 'salt') : null].filter(Boolean) });
     const rare = RARE[best.item.rare];
     this.flash({ tone: 'r' + best.item.rare, seconds: 6, art: picture(best.item.id, 'icon'),
       small: got.length > 1 ? say(`${news} new`, `ของใหม่ ${news} ชิ้น`) : (best.isNew ? say('New! ', 'ของใหม่! ') : '') + rare, big: best.item.name, end: got.length > 1 ? rare : best.bones ? plus(best.bones, 'bones') : '' });

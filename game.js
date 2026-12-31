@@ -5,7 +5,7 @@ import BOARDS from './boards.js';
 import { eventAt } from './events.js';
 import { modern, sound } from './floor.js';
 import { say } from './lang.js';
-import ITEMS, { ALL, BUILD, SETS, UPGRADES, pieces } from './items.js';
+import ITEMS, { ALL, BUILD, GREW, ONE, RARE, SETS, UPGRADES, pieces } from './items.js';
 import QUESTS from './quests.js';
 import REWARDS, { AFTER, REACTIONS } from './rewards.js';
 import { tidy } from './things.js';
@@ -26,18 +26,21 @@ const OLD_FLOOR = JSON.stringify({ tilt: 18, size: 0.19, corners: [[0, 0.9], [1,
 export const BOWLS = { feed: { act: 'eat', every: B.eatEvery }, water: { act: 'drink', every: B.drinkEvery } };
 const CALM = ['clean', 'build', ...Object.keys(BOWLS)];                                          // he can sleep through these
 
-const NOBODY = () => ({ s: {}, kinds: [], day: '', today: 0 });
+const NOBODY = () => ({ s: {}, day: '', today: 0 });
+const COUNTED = new Set(BOARDS.map(b => b.stat));
 
 /** A brand new save. set: what the streamer chose; a reset keeps it. Places are parts of the screen, 0 to 1. */
 export const fresh = () => ({
   v: 1, level: 1, hearts: 0, need: 20, total: 0, pace: 6, rate: 0.3, crowd: 6,
   bones: B.startBones, tickets: 0,
-  items: {}, worn: {}, sets: [],
+  items: {}, worn: [], sets: [],                                                        // worn: all that is in use, in the order it was put on
   stuff: B.startLoot,                                                                   // material for building
   built: {}, plan: '', helpers: {},                                                     // built: how many pieces are in each big thing already. plan: the one that stands on his floor and is being built. helpers: which viewers have helped, for each thing
-  pulls: 0, sinceEpic: 0, sinceLegend: 0,
+  grown: true,                                                                          // saved since the big things need more pieces, see GREW
+  pulls: 0, sinceItem: B.itemWithin - 1, sinceEpic: 0, sinceLegend: 0,
+  salt: 0, salted: false,                                                               // from boxes with nothing in them. salted: there is some on the next box
   poop: 0, day: '', days: 0, gift: false, quests: [], allDone: false,
-  today: { kinds: [], people: 0, first: '', last: '' }, row: { who: '', n: 0 },
+  today: { kinds: [], people: 0 },
   bowls: { feed: [''], water: [''] },                                                   // who filled them, the oldest first: one name for each portion
   berry: false,                                                                         // a blueberry floats in his water
   belly: { feed: 0.55, water: 0.45 },                                                   // how full he is, 0 to 1
@@ -68,11 +71,13 @@ export class Game {
     const f = fresh();
     this.data = { ...f, ...data, set: { ...f.set, ...data?.set }, today: { ...f.today, ...data?.today } };
     const t = this.now(), { set } = this.data;
+    delete this.data.row;                                                                   // numbers of leaderboards that are gone
+    for (const v of Object.values(this.data.viewers)) { delete v.kinds; v.s = Object.fromEntries(Object.entries(v.s).filter(([stat]) => COUNTED.has(stat))); }
     if (this.data.dust) this.data.bones += Math.ceil(this.data.dust / 5);                    // there used to be a store with its own currency, a saved game may still have some
     delete this.data.dust;
     const sum = x => (typeof x === 'object' ? Object.values(x).reduce((a, b) => a + b, 0) : x);        // there used to be wood, bolts and cloth: now all of it is the same material
     this.data.stuff = sum(data?.stuff ?? f.stuff);
-    this.data.built = Object.fromEntries(Object.entries(data?.built ?? {}).map(([id, x]) => [id, Math.min(sum(x), pieces(id))]));
+    this.data.built = Object.fromEntries(Object.entries(data?.built ?? {}).map(([id, x]) => [id, Math.min(Math.ceil(sum(x) * (data.grown ? 1 : GREW)), pieces(id))]));
     if (Array.isArray(this.data.helpers)) this.data.helpers = {};
     delete this.data.later;
     if (data && !data.built) this.data.built = Object.fromEntries(Object.keys(BUILD).filter(id => this.data.items[id]).map(id => [id, BUILD[id]]));      // found before there was building: it stays as it was
@@ -82,9 +87,16 @@ export class Game {
     for (const was of ['quests', 'presents', 'events', 'naps', 'smooth', 'scale', 'wishes', 'you']) delete set[was];  // there used to be switches for these, a saved game may still have them off. And a box for the streamer's camera
     set.info = { ...f.set.info, ...set.info };
     set.floor = JSON.stringify(set.floor) === OLD_FLOOR || !sound(set.floor?.corners) ? f.set.floor : modern(set.floor);
+    const { worn, plan } = this.data;
+    if (!Array.isArray(worn)) {                                                             // there used to be one of each kind at a time, and a place for each kind
+      const were = { ...worn, ...(ITEM[plan] && { [ITEM[plan].slot]: plan }) };
+      set.things = { ...Object.fromEntries(Object.entries(were).filter(([slot]) => set.things?.[slot]).map(([slot, id]) => [id, set.things[slot]])), ...set.things };
+      this.data.worn = Object.values(worn ?? {});
+    }
+    this.data.worn = [...new Set(this.data.worn)].filter(id => ITEM[id]);
     set.things = tidy(set.things);
     this.event = eventAt(t);
-    Object.assign(this, { asleep: false, playing: false, wish: null, lastWish: '', drip: 0, gained: 0, plays: 0, minute: t, lastPlay: t, messAt: t, needed: '', sadAt: t, lately: [], woken: false, sulked: false });      // woken: by a viewer just now. sulked: he went to bed hungry
+    Object.assign(this, { asleep: false, playing: false, wish: null, lastWish: '', drip: 0, gained: 0, plays: 0, minute: t, lastPlay: t, needed: '', sadAt: t, lately: [], woken: false, sulked: false });      // woken: by a viewer just now. sulked: he went to bed hungry
     this.lasts = Object.fromEntries(Object.entries(BOWLS).map(([id, b]) => [id, this.lasting(id)]));
     this.feedAt = t + B.feederEvery * MINUTE;
     this.wishAt = t + this.between(1, 2) * MINUTE;
@@ -205,7 +217,7 @@ export class Game {
   /** One portion more. True when it is full now. */
   fill(id, who) {
     const bowl = this.data.bowls[id];
-    return !!bowl && bowl.length < this.holds(id) && bowl.push(who) === this.holds(id);
+    if (bowl && bowl.length < this.holds(id)) bowl.push(who);
   }
 
   /** There was a blueberry in his water. Thanks to whoever had filled it. */
@@ -231,7 +243,7 @@ export class Game {
   has(id) { return !!this.data.items[id] && !this.missing(id); }
 
   /** It stands on his floor right now, or he wears it. */
-  uses(id) { return this.data.worn[ITEM[id].slot] === id; }
+  uses(id) { return this.data.worn.includes(id); }
 
   /** How many pieces it still needs. */
   missing(id) { return Math.max(0, pieces(id) - (this.data.built[id] ?? 0)); }
@@ -286,8 +298,7 @@ export class Game {
     if (this.missing(id)) return;
     const who = (d.helpers[id] ?? []).filter(x => !d.hidden.includes(x)).map(x => d.viewers[x]?.name).filter(Boolean);
     delete d.helpers[id];
-    if (d.plan === id) { d.plan = ''; if (d.items[id]) d.worn[ITEM[id].slot] = id; }       // a better bowl simply is there from now on
-    if (last) this.bump(last, 'built');
+    if (d.plan === id) { d.plan = ''; if (d.items[id]) this.use(id); }       // a better bowl simply is there from now on
     this.give(B.builtHearts * pieces(id), last);
     this.tell('built', { id, who });
     this.tell('wear');
@@ -308,13 +319,12 @@ export class Game {
     if (!can.length) return;
     const { id } = this.pick(can);
     this.lastWish = id;
-    this.wish = { id, at: t, until: t + B.wishFor * MINUTE };
+    this.wish = { id, until: t + B.wishFor * MINUTE };
     this.tell('wish', this.wish);
   }
 
   newDay(t) {
-    const d = this.data, last = d.viewers[d.today.last];
-    if (last) this.bump(last, 'last');
+    const d = this.data;
     if (d.today.people) d.crowd += (d.today.people - d.crowd) / 3;
     Object.assign(d, { day: this.dayOf(t), days: d.days + !d.gift, gift: true, quests: [], allDone: false, today: fresh().today });
     while (d.quests.length < B.quests) { const q = this.makeQuest(); if (!q) break; d.quests.push(q); }
@@ -347,10 +357,7 @@ export class Game {
 
   /** Viewers pet him, whatever he is doing. That never waits, and never changes what he does. self: the streamer. He plays along with everything, but only chat moves the game forward. */
   pet(people = []) {
-    for (const p of this.real(people)) {
-      this.score(REWARD.pet, p, p.cost ?? 0, this.now());
-      if (this.asleep) this.bump(this.data.viewers[p.id], 'dream');
-    }
+    for (const p of this.real(people)) this.score(REWARD.pet, p, p.cost ?? 0, this.now());
     this.tell('change');
   }
 
@@ -361,12 +368,12 @@ export class Game {
     this.playing = false;
     if (r && !people.length && !d.set.cheat) {               // the streamer's own, a test, or his material: it was nice to look at. Only a mess is really gone
       if (!this.asleep) this.napAt = t + this.between(...B.napAfter) * MINUTE;
-      if (id === 'clean' && d.poop) { d.poop--; this.messAt = t; }
+      if (id === 'clean' && d.poop) d.poop--;
       this.feel();
       this.tell('change');
       return;
     }
-    if (id === 'poop') { if (!d.poop++) this.messAt = t; this.poopAt = t + this.between(...B.poopEvery) * MINUTE; }
+    if (id === 'poop') { d.poop++; this.poopAt = t + this.between(...B.poopEvery) * MINUTE; }
     if (id === 'nap') { this.sulked = this.needs.length > 0; this.asleep = true; this.wakeAt = t + this.between(...B.napFor) * MINUTE; }
     else if (!this.asleep) this.napAt = t + this.between(...B.napAfter) * MINUTE;
     if (id === 'eat' || id === 'treat') this.poopAt = Math.min(this.poopAt, t + this.between(...B.poopAfterFood) * MINUTE);
@@ -380,8 +387,8 @@ export class Game {
     for (const p of people) {
       this.score(REWARD[id], p, p.cost ?? 0, t);
       const v = d.viewers[p.id];
-      if (this.fill(id, p.id)) this.bump(v, 'over');
-      if (id === 'water' && !d.berry && this.level(id) > 2 && this.random() < B.berry) { d.berry = true; this.tell('serve', 'water'); }
+      this.fill(id, p.id);
+      if (id === 'water' && !d.berry && this.level(id) > 2 && (d.bowls.water.length >= this.holds(id) || this.random() < B.berry)) { d.berry = true; this.tell('serve', 'water'); }
       if (this.woken) this.bump(v, 'wake');
       if (more) this.bump(v, 'fed', more);
       if (less) this.bump(v, 'burn', less);
@@ -389,18 +396,16 @@ export class Game {
     }
     if (id === 'build') this.build(people, site);
     if (r && !people.length) this.fill(id, '');                // a test that counts
-    if (id === 'clean') this.messAt = t;
     this.feel();
     this.tell('change');
   }
 
-  /** How he takes it, after the scene: a surprise that is not one of his last three. Returns what to play, or '' while he sleeps. Counts for those who did it. */
-  react(id, people = []) {
+  /** How he takes it, after the scene: a surprise that is not one of his last three. Returns what to play, or '' while he sleeps. */
+  react(id) {
     const can = (AFTER[this.woken ? 'wake' : id] ?? []).filter(x => !this.lately.includes(x));
     if (this.asleep || !can.length) return '';
     const how = this.pick(can);
     this.lately = [how, ...this.lately].slice(0, 3);
-    for (const p of this.real(people)) if (this.data.viewers[p.id]) this.bump(this.data.viewers[p.id], how);
     return REACTIONS[how];
   }
 
@@ -413,23 +418,15 @@ export class Game {
     this.plays++;
     if (v.day !== d.day) { Object.assign(v, { day: d.day, today: 0 }); today.people++; this.bump(v, 'days'); }
     if (this.counts && v.came !== d.day) { v.came = d.day; this.count('friends', v); }
-    if (!today.first) { today.first = who.id; this.bump(v, 'first'); }
-    today.last = who.id;
-    d.row = { who: who.id, n: d.row.who === who.id ? d.row.n + 1 : 1 };
-    v.s.row = Math.max(v.s.row ?? 0, d.row.n);
 
     this.bump(v, r.id);
     this.bump(v, 'points', cost);
-    if (!v.kinds.includes(r.id)) v.kinds.push(r.id);
-    if (r.id === 'clean') v.s.mop = Math.min(v.s.mop ?? Infinity, Math.max(1, Math.round((t - this.messAt) / 1000)));
-    else if (d.poop && this.offered.has('clean')) this.bump(v, 'passed');
 
     let hearts = r.hearts;
     const granted = this.wish?.id === r.id;
     if (granted) {
       hearts *= B.wishTimes;
       this.bump(v, 'wish');
-      v.s.quick = Math.min(v.s.quick ?? Infinity, Math.max(1, Math.round((t - this.wish.at) / 1000)));
       this.wish = null;
       this.wishAt = t + this.between(...B.wishEvery) * MINUTE;
       this.tell('wish');
@@ -460,7 +457,6 @@ export class Game {
       const bones = B.levelBones(d.level), ticket = B.levelTicket(d.level);
       d.bones += bones;
       if (ticket) d.tickets++;
-      if (v) this.bump(v, 'level');
       this.tell('level', { level: d.level, bones, ticket, who: v?.name });
       this.count('levels', v);
     }
@@ -496,7 +492,9 @@ export class Game {
     if (!this.counts) return;
     for (const q of [...this.data.quests]) {
       if (q.done || QUEST[q.id].stat !== stat) continue;
-      q.have = Math.min(q.n, q.have + n);
+      const add = Math.min(n, q.n - q.have);
+      q.have += add;
+      if (v) this.bump(v, 'quest', add);                      // every step counts for the leaderboard, not only the last one
       if (q.have === q.n) this.questDone(q, v);
     }
   }
@@ -505,7 +503,6 @@ export class Game {
     const d = this.data, bones = q.bonus ? B.bonusBones : B.questBones;
     q.done = true;
     d.bones += bones;
-    if (v) this.bump(v, 'quest');
     this.tell('quest', { text: questText(q), bones, who: v?.name, stuff: this.loot(q.bonus ? B.loot.bonus : B.loot.quest) });
     if (d.quests.every(x => x.done)) {
       if (!d.allDone) { d.allDone = true; d.bones += B.questAllBones; this.tell('quests', { bones: B.questAllBones, stuff: this.loot(B.loot.allDone) }); }
@@ -531,49 +528,73 @@ export class Game {
   /** How many boxes he can open right now. pay: 'bones' or 'ticket' */
   can(pay = 'bones') { return pay === 'ticket' ? this.data.tickets : Math.floor(this.data.bones / B.boxPrice); }
 
-  /** Opens a box. Bones: luck decides which one it is. A ticket: always the best. Returns {kind, pay, item, isNew, bones, set, lucky}, or null when there is nothing to pay with. */
+  /** Opens a box. Bones: most have only salt in them, or some material. A ticket: always an item, from the best box.
+   *  Returns {kind, pay, id, rare, item, isNew, bones, set}, for a salty one {kind, pay, id, rare: -1, salt, stuff}, or null when there is nothing to pay with. */
   open(pay = 'bones') {
     const d = this.data, best = B.boxes.length - 1;
     if (!this.can(pay)) return null;
-    if (pay === 'ticket') d.tickets--; else d.bones -= B.boxPrice;
-    d.pulls++;
     // the promise: he never waits longer than this for something epic or legendary, and then the box shows it too
-    const { least } = this;
-    const kind = pay === 'ticket' || least ? best : this.draw(B.boxes.map(b => b.chance));
-    const rare = this.draw(B.boxes[kind].odds, least), all = ITEMS.filter(i => i.rare === rare), news = all.filter(i => !d.items[i.id]), up = news.filter(i => this.event?.up.includes(i.id));
-    let item = this.pick(up.length && this.random() < B.eventShare ? up : all);
-    if (d.items[item.id] && news.length && (kind === best || this.random() < B.freshChance)) item = this.pick(news);
-    const gym = all.filter(i => i.slot === 'gym');                                          // the first one in time: it brings a new kind of reward along
-    if (d.pulls >= B.gymWithin && gym.length && !this.sporty) item = this.pick(gym);
-    d.sinceEpic = rare >= 2 ? 0 : d.sinceEpic + 1;
-    d.sinceLegend = rare === 3 ? 0 : d.sinceLegend + 1;
-    const lucky = rare >= 2 && d.viewers[d.today.last];
-    if (lucky) this.bump(lucky, 'lucky');
-    return { kind, pay, ...this.own1(item, lucky?.name) };
+    const { least, luck } = this, gold = pay === 'ticket';
+    if (gold) d.tickets--; else { d.bones -= B.boxPrice; d.salted = false; }
+    d.pulls++;
+    d.sinceEpic++;
+    d.sinceLegend++;
+    if (!gold && this.random() >= luck) { d.sinceItem++; return { kind: 0, pay, rare: -1, ...this.salty(luck) }; }
+    if (!gold) d.sinceItem = 0;
+    const kind = gold || least ? best : this.draw(B.boxes.map(b => b.chance)), rare = this.draw(B.boxes[kind].odds, least), { all, up } = this.pool(rare);
+    const item = this.pick(up.length && this.random() < B.eventShare ? up : all);
+    if (rare >= 2) d.sinceEpic = 0;
+    if (rare === 3) d.sinceLegend = 0;
+    return { kind, pay, id: item.id, rare: item.rare, ...this.own1(item) };
+  }
+
+  /** What comes out when there is nothing in it. */
+  salty(luck) {
+    const stuff = this.random() < B.stuffChance / (1 - luck) ? this.loot(1 + Math.floor(this.random() * B.stuffMost)) : 0;
+    const { id, n } = B.salt[this.draw(B.salt.map(s => s.chance))], salt = stuff ? 0 : n;
+    this.data.salt += salt;
+    this.tell('change');
+    return { id: stuff ? 'Planks' : id, salt, stuff };
+  }
+
+  /** How likely the next Mystery Box has an item in it, 0 to 1. */
+  get luck() { return this.sure.item === 1 ? 1 : Math.min(1, B.itemChance * (this.data.salted ? B.shakeTimes : 1)); }
+
+  /** Salt over the next Mystery Box. Not when there is an item in it anyway, that would be a waste. */
+  get shakes() { return !this.data.salted && this.data.salt >= B.shakeSalt && this.sure.item > 1; }
+  shake() {
+    if (!this.shakes) return;
+    this.data.salt -= B.shakeSalt;
+    this.data.salted = true;
+    this.tell('change');
+  }
+
+  /** Which items it can be when luck says so rare. all: only what he does not have yet, and when nothing so rare is left, the next better ones, then the others. up: those of the event. */
+  pool(rare) {
+    const { items } = this.data, news = ITEMS.filter(i => !items[i.id]), order = [...RARE.keys()].sort((a, b) => (a < rare) - (b < rare) || Math.abs(a - rare) - Math.abs(b - rare));
+    const near = order.find(r => news.some(i => i.rare === r)) ?? rare, some = (news.length ? news : ITEMS).filter(i => i.rare === near);
+    const gym = !this.sporty && Object.keys(items).length >= B.gymItem - 1 ? some.filter(i => i.slot === 'gym') : [];
+    return { all: gym.length ? gym : some, up: gym.length || !news.length ? [] : some.filter(i => this.event?.up.includes(i.id)) };
   }
 
   /** What the next box promises at the least: 0 nothing, 2 epic, 3 legendary. */
   get least() { const d = this.data; return d.sinceLegend >= B.legendWithin - 1 ? 3 : d.sinceEpic >= B.epicWithin - 1 ? 2 : 0; }
 
-  /** In how many boxes at the latest something epic or better, and something legendary comes. 1: the next one. */
+  /** In how many boxes at the latest an item, something epic or better, and something legendary comes. 1: the next one. */
   get sure() {
     const d = this.data, within = (n, since) => Math.max(1, n - since);
-    return { epic: Math.min(within(B.epicWithin, d.sinceEpic), within(B.legendWithin, d.sinceLegend)), legend: within(B.legendWithin, d.sinceLegend) };
+    const legend = within(B.legendWithin, d.sinceLegend), epic = Math.min(within(B.epicWithin, d.sinceEpic), legend);
+    return { item: Math.min(within(B.itemWithin, d.sinceItem), epic), epic, legend };
   }
   get sporty() { return ITEMS.some(i => i.slot === 'gym' && this.data.items[i.id]); }
 
-  /** How likely exactly this thing is in the next Mystery Box, 0 to 1, with everything that counts: the event, what he has, and what is promised. The same rules as in open(). */
+  /** How likely exactly this thing is in the next Mystery Box, 0 to 1, with everything that counts: salt, the event, what he has, and what is promised. The same rules as in open(). */
   chance(id) {
-    const { items, pulls } = this.data, { least } = this, best = B.boxes.length - 1, { rare, slot } = ITEM[id];
-    const all = ITEMS.filter(i => i.rare === rare), news = all.filter(i => !items[i.id]), up = news.filter(i => this.event?.up.includes(i.id)), gym = all.filter(i => i.slot === 'gym');
-    const share = up.length ? B.eventShare : 0, first = x => (up.includes(x) ? share / up.length : 0) + (1 - share) / all.length;
-    const again = all.reduce((n, i) => n + (items[i.id] ? first(i) : 0), 0);                // something he has
-    const promised = pulls + 1 >= B.gymWithin && gym.length && !this.sporty, sum = B.boxes.reduce((n, b) => n + b.chance, 0);
-    return B.boxes.reduce((n, b, kind) => {
-      const box = least ? +(kind === best) : b.chance / sum, tier = rare < least ? 0 : b.odds[rare] / b.odds.slice(least).reduce((x, y) => x + y, 0);
-      if (!box || !tier) return n;
-      const fresh = news.length ? (kind === best ? 1 : B.freshChance) : 0;
-      return n + box * tier * (promised ? (slot === 'gym' ? 1 / gym.length : 0) : items[id] ? first(ITEM[id]) * (1 - fresh) : first(ITEM[id]) + again * fresh / news.length);
+    const { least } = this, best = B.boxes.length - 1, item = ITEM[id], sum = B.boxes.reduce((n, b) => n + b.chance, 0);
+    const within = RARE.map((_, rare) => { const { all, up } = this.pool(rare), share = up.length ? B.eventShare : 0; return (up.includes(item) ? share / up.length : 0) + (all.includes(item) ? (1 - share) / all.length : 0); });
+    return this.luck * B.boxes.reduce((n, b, kind) => {
+      const box = least ? +(kind === best) : b.chance / sum, odds = b.odds.map((x, rare) => (rare < least ? 0 : x)), all = odds.reduce((x, y) => x + y, 0);
+      return n + (all ? box * odds.reduce((m, x, rare) => m + x / all * within[rare], 0) : 0);
     }, 0);
   }
 
@@ -583,12 +604,12 @@ export class Game {
     for (const i of ITEMS) if (i.id === (only ?? i.id)) d.items[i.id] ??= 1;
     if (built) for (const id in BUILD) if (id === (only ?? id)) d.built[id] = BUILD[id];
     for (const s of SETS) if (!d.sets.includes(s.id) && s.items.every(i => d.items[i])) { d.sets.push(s.id); d.tickets++; }
-    if (plan && !this.missing(plan)) { d.plan = ''; if (d.items[plan]) d.worn[ITEM[plan].slot] = plan; }
+    if (plan && !this.missing(plan)) { d.plan = ''; if (d.items[plan]) this.use(plan); }
     this.tell('wear');
     this.tell('change');
   }
 
-  /** Every ticket, and as many boxes as there are bones for now. What the doubles bring is for the next time. */
+  /** Every ticket, and as many boxes as there are bones for now. Salt is only on the first one. */
   openAll() {
     return ['ticket', 'bones'].flatMap(pay => Array(this.can(pay)).fill(pay)).map(pay => this.open(pay));
   }
@@ -600,29 +621,33 @@ export class Game {
     return shares.length - 1;
   }
 
-  own1(item, lucky) {
+  own1(item) {
     const d = this.data, isNew = !d.items[item.id];
     d.items[item.id] = (d.items[item.id] ?? 0) + 1;
     const bones = isNew ? 0 : B.double[item.rare];
     d.bones += bones;
-    const stuff = this.loot(isNew ? B.loot.box : B.loot.double);
     const set = SETS.find(s => !d.sets.includes(s.id) && s.items.every(i => d.items[i]));
     if (set) { d.sets.push(set.id); d.tickets++; this.tell('set', set); }
     this.tell('change');
-    return { item, isNew, bones, set, lucky, stuff };
+    return { item, isNew, bones, set };
   }
 
   /** Puts something on or down, or away when it is there already. What is not finished stands there as a drawing, and viewers can help to build it.
-   *  One at a time: another one takes its place. Put away it keeps every piece, and once finished it is finished for good. */
+   *  As many as the streamer likes, but only one of them is built at a time. Put away it keeps every piece, and once finished it is finished for good. */
   wear(id) {
-    const d = this.data, item = ITEM[id];
-    if (!item || !this.owns(id)) return;
-    const { slot } = item, plan = this.missing(id) > 0, on = plan ? d.plan === id : d.worn[slot] === id;
-    if (plan || this.site?.slot === slot) d.plan = '';
-    if (on || plan) delete d.worn[slot];
-    if (!on) { if (plan) d.plan = id; else d.worn[slot] = id; }
+    const d = this.data;
+    if (!ITEM[id] || !this.owns(id)) return;
+    if (this.missing(id)) d.plan = d.plan === id ? '' : id;
+    else if (this.uses(id)) d.worn = d.worn.filter(x => x !== id);
+    else this.use(id);
     this.tell('wear');
     this.tell('change');
+  }
+
+  /** It is in use from now on. Where there is only room for one, the other one goes. */
+  use(id) {
+    const { slot } = ITEM[id];
+    this.data.worn = [...this.data.worn.filter(x => x !== id && !(ONE.includes(slot) && ITEM[x].slot === slot)), id];
   }
 
   // ---------------------------------------------------------------- leaderboards
@@ -631,8 +656,8 @@ export class Game {
     const d = this.data, all = Object.entries(d.viewers).filter(([id]) => !d.hidden.includes(id));
     const out = [];
     for (const b of BOARDS) {
-      let best, top = b.low ? Infinity : 0;
-      for (const [id, v] of all) { const n = b.of(v, d.day); if (n && (b.low ? n < top : n > top)) { top = n; best = [id, v]; } }
+      let best, top = 0;
+      for (const [id, v] of all) { const n = b.of(v, d.day); if (n > top) { top = n; best = [id, v]; } }
       if (best) out.push({ id: b.id, icon: b.icon, title: b.title, unit: b.unit, who: best[0], name: best[1].name, n: top });
     }
     return out;
