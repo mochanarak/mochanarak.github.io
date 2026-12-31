@@ -12,6 +12,18 @@
     "BeachBall",
     "Cocoa"
    ]
+  },
+  {
+   "id": "pond",
+   "from": "2027-01-11",
+   "days": 7,
+   "up": [
+    "FrogHat",
+    "FloorPond",
+    "Duck",
+    "Matcha",
+    "Bubbles"
+   ]
   }
  ],
  "prices": {
