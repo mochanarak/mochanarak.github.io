@@ -104,5 +104,13 @@ const building = Object.fromEntries(called.map(([id, [en, th]]) => [id, thai ? '
 export const titleNow = (kind, site) => (kind === 'build' && site ? building[site.id] : '');
 const more = { build: called.flatMap(([, [en, th]]) => ['Help Build the ' + en, 'ช่วยสร้าง' + th]) };
 /** own: what it may be called in the language of now. names: in any. */
-export default REWARDS.map(r => ({ ...r, ...(thai && TH[r.id]), color: BROWN, colorWas: WAS[r.id] ?? WAS[r.group], own: [thai ? TH[r.id].title : r.title, ...(r.id === 'build' ? Object.values(building) : [])],
+const ALL_OF_THEM = REWARDS.map(r => ({ ...r, usual: r.cost, ...(thai && TH[r.id]), color: BROWN, colorWas: WAS[r.id] ?? WAS[r.group], own: [thai ? TH[r.id].title : r.title, ...(r.id === 'build' ? Object.values(building) : [])],
   names: [r.title, ...[TH[r.id].title, ...TH[r.id].was ?? []].flatMap(t => [t, before(t)]), ...more[r.id] ?? []], prompts: [r.prompt, TH[r.id].prompt, before(TH[r.id].prompt)] }));
+export default ALL_OF_THEM;
+
+/** The prices for all streamers, from events.json: { at, cost: { feed: 350 ... } }. at: when they were applied. They become the prices of this list. Returns what is usable, or null. */
+export function price(p) {
+  const cost = Object.fromEntries(ALL_OF_THEM.map(r => [r.id, p?.cost?.[r.id]]).filter(([, n]) => Number.isInteger(n) && n >= 1 && n <= 1e6)), good = Number.isInteger(p?.at) && Object.keys(cost).length > 0;
+  for (const r of ALL_OF_THEM) r.cost = good && cost[r.id] || r.usual;
+  return good ? { at: p.at, cost } : null;
+}

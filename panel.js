@@ -181,7 +181,7 @@ const views = {
     // how he feels, in numbers. Only the streamer sees this
     const feels = (id, name, x, note, ...tries) => el('li', {}, icon(id), el('div', {}, el('span', {}, name, el('b', {}, note)), x === null ? null : bar(x, name)), ...tries.map(([t, ...what]) => button(t, () => send('debug', ...what), 'tiny', { 'data-key': `debug ${id} ${t}` })));
     const { round: [slim, ball], least } = B.weight, part = x => Math.round(x * 100) + ' %';
-    if (debugging) out.push(card(say('Rate-up for everybody', 'Rate up ของทุกคน'), row(el('a', { className: 'button main', href: 'events.html' + (fake ? '?fake' : ''), target: '_blank', rel: 'noopener' }, say('Plan events', 'จัด Event')))));
+    if (debugging) out.push(card(say('For all streamers', 'ของสตรีมเมอร์ทุกคน'), row(el('a', { className: 'button main', href: 'events.html' + (fake ? '?fake' : ''), target: '_blank', rel: 'noopener' }, say('Events and prices', 'Event กับราคา')))));
     if (debugging) out.push(fold('debug', 'Debug', el('ul', { className: 'feels' },
       feels('food', say('Full', 'ความอิ่ม'), g.belly.feed, part(g.belly.feed), [say('Hungry', 'หิว'), 'feed', B.hungryAt], [say('Full', 'อิ่ม'), 'feed', 1]),
       feels('drop', say('Not thirsty', 'ความชุ่มคอ'), g.belly.water, part(g.belly.water), [say('Thirsty', 'หิวน้ำ'), 'water', B.hungryAt], [say('Full', 'อิ่ม'), 'water', 1]),
@@ -276,7 +276,7 @@ const views = {
     const line = r => {
       const m = mine[r.id], wide = unfolded === r.id;
       return el('li', { className: wide ? 'wide' : '' }, icon(r.gear ?? ICON[r.id]),
-        el('div', {}, el('b', {}, m?.title ?? r.title), el('small', {}, say(`${number(m?.cost ?? r.cost)} points`, `${number(m?.cost ?? r.cost)} Points`), m?.on && !m.seen && s.awake ? ` · ${{ mess: say('shows when there is a mess', 'ขึ้นเมื่อมีอึบนพื้น'), build: say('shows while something is under construction', 'ขึ้นตอนวางของที่ยังสร้างไม่เสร็จ'), bowl: say('back when there is room in his bowl', 'ชามเต็มอยู่ พร่องแล้วขึ้นใหม่') }[r.when] ?? say('hidden', 'ซ่อนอยู่')}` : '')),
+        el('div', {}, el('b', {}, m?.title ?? r.title), el('small', {}, say(`${number(m?.cost ?? s.costs[r.id])} points`, `${number(m?.cost ?? s.costs[r.id])} Points`), m?.on && !m.seen && s.awake ? ` · ${{ mess: say('shows when there is a mess', 'ขึ้นเมื่อมีอึบนพื้น'), build: say('shows while something is under construction', 'ขึ้นตอนวางของที่ยังสร้างไม่เสร็จ'), bowl: say('back when there is room in his bowl', 'ชามเต็มอยู่ พร่องแล้วขึ้นใหม่') }[r.when] ?? say('hidden', 'ซ่อนอยู่')}` : '')),
         r.id === 'build' && !s.site ? null : button(say('Test', 'ทดสอบ'), () => send('test', r.id), 'tiny', { 'aria-label': say(`Test ${r.title}. Nothing is sent to Twitch`, `ทดสอบ ${r.title} โดยไม่ส่งไป Twitch`), 'data-key': 'test ' + r.id }),
         m ? button(wide ? say('Close', 'ปิด') : say('Edit', 'แก้ไข'), () => { unfolded = wide ? '' : r.id; render(true); }, 'tiny', { 'data-key': 'edit ' + r.id }) : null,
         !live ? null : m ? toggle(m.title, m.on, on => send('turn', r.id, on)) : button(say('Add', 'เพิ่ม'), () => send('add', [r.id]), 'tiny main'),

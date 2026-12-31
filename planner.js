@@ -1,8 +1,10 @@
-// The planner: rate-up events for every streamer. It writes events.json in Mocha's public repository, and every Mocha looks at that file
+// The planner: rate-up events and reward prices for every streamer. It writes events.json in Mocha's public repository, and every Mocha looks at that file
 // every five minutes (planning() in app.js). The key is never part of the game: it is typed in once and stays in this browser.
+import BOARDS from './boards.js';
 import EVENTS, { dayOf, eventAt, plan, stillOpen } from './events.js';
 import ITEMS from './items.js';
 import { say, thai } from './lang.js';
+import REWARDS, { price } from './rewards.js';
 import { $, button, el, icon, picture, row } from './ui.js';
 
 const fake = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('fake');
@@ -12,12 +14,14 @@ const NEW = 'https://github.com/settings/personal-access-tokens/new?' + new URLS
 const ME = { name: 'Mocha', email: 'mocha@example.invalid' };                          // or GitHub would write the real name and address into the public history
 const KINDS = EVENTS.filter((e, i) => EVENTS.findIndex(x => x.id === e.id) === i), DAY = 864e5, view = $('view');
 
-let key = '', list = null, busy = false, picking = false;
+let key = '', list = null, prices = null, busy = false, picking = false;
 try { key = localStorage.getItem(KEY) ?? ''; } catch { /* storage is switched off: the key is asked for every time */ }
 const today = () => dayOf(Date.now()), end = p => new Date(Date.parse(p.from) + p.days * DAY).toISOString().slice(0, 10);
 const nice = day => new Date(day).toLocaleDateString(thai ? 'th-TH-u-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const fresh = () => ({ id: KINDS[0].id, from: today(), days: 7, up: [...KINDS[0].up] });
 let made = fresh();
+const ICON = Object.fromEntries(BOARDS.map(b => [b.id, b.icon])), costs = {};             // costs: what stands in the fields
+const USUAL = Object.fromEntries(REWARDS.map(r => [r.id, r.usual]));
 
 const WRONG = {
   401: () => say('GitHub does not know this key, or it has run out. Make a new one.', 'GitHub ไม่รู้จักคีย์นี้ หรือคีย์หมดอายุแล้ว สร้างใหม่ได้เลย'),
@@ -36,17 +40,17 @@ async function github(method, body) {
 }
 async function read() {
   const file = await github('GET');
-  let had;
-  try { had = JSON.parse(atob(file.content.replace(/\s/g, ''))).events; } catch { /* no file yet, or somebody broke it: begin again */ }
-  return { sha: file?.sha, events: plan(had).map(({ id, from, days, up }) => ({ id, from, days, up })) };
+  let had, was;
+  try { ({ events: had, prices: was } = JSON.parse(atob(file.content.replace(/\s/g, '')))); } catch { /* no file yet, or somebody broke it: begin again */ }
+  return { sha: file?.sha, prices: price(was), events: plan(had).map(({ id, from, days, up }) => ({ id, from, days, up })) };
 }
 /** Always on top of what is online now: another window may have changed it. */
-async function save(change) {
+async function save(change, sell) {
   for (let last = false; ; last = true) {
-    const { sha, events } = await read(), now = change(events).filter(p => end(p) > today()).sort((a, b) => a.from < b.from ? -1 : 1);
+    const { sha, events, prices: was } = await read(), money = sell ?? was, now = change(events).filter(p => end(p) > today()).sort((a, b) => a.from < b.from ? -1 : 1);
     try {
-      await github('PUT', { message: 'Rate-up events', content: btoa(JSON.stringify({ events: now }, null, 1)), sha, branch: 'main', author: ME, committer: ME });
-      list = now;
+      await github('PUT', { message: sell ? 'Reward prices' : 'Rate-up events', content: btoa(JSON.stringify({ events: now, ...(money && { prices: money }) }, null, 1)), sha, branch: 'main', author: ME, committer: ME });
+      list = now; prices = money;
       return;
     } catch (x) { if (last || ![409, 422].includes(x.code)) throw x; }
   }
@@ -59,8 +63,8 @@ async function work(what, done) {
     if (x.code === 401) forget();
   } finally { busy = false; draw(); }
 }
-function forget() { key = ''; list = null; try { localStorage.removeItem(KEY); } catch { /* nothing was kept */ } draw(); }
-const enter = () => work(async () => { list = (await read()).events; try { localStorage.setItem(KEY, key); } catch { /* only until the page is closed */ } });
+function forget() { key = ''; list = prices = null; try { localStorage.removeItem(KEY); } catch { /* nothing was kept */ } draw(); }
+const enter = () => work(async () => { ({ events: list, prices } = await read()); Object.assign(costs, USUAL, prices?.cost); try { localStorage.setItem(KEY, key); } catch { /* only until the page is closed */ } });
 
 const card = (title, ...kids) => el('section', { className: 'card' }, el('h2', {}, title), ...kids);
 const label = (text, field) => el('label', {}, text, field);
@@ -68,7 +72,7 @@ const goods = up => el('ul', {}, ...up.map(id => { const i = ITEMS.find(x => x.i
 
 function login() {
   const field = el('input', { type: 'password', autocomplete: 'off', spellcheck: false, placeholder: 'github_pat_…' });
-  return [card(say('Rate-up for everybody', 'Rate up ของทุกคน'),
+  return [card(say('For all streamers', 'ของสตรีมเมอร์ทุกคน'),
     el('p', {}, say('The first time, this needs a key from GitHub.', 'ครั้งแรกต้องใส่คีย์จาก GitHub')),
     el('ol', {},
       el('li', {}, say('Open GitHub. Most of it is filled in.', 'เปิด GitHub ส่วนใหญ่กรอกไว้ให้แล้ว'), row(el('a', { className: 'button', href: NEW, target: '_blank', rel: 'noopener' }, say('Make a key', 'สร้างคีย์')))),
@@ -101,8 +105,17 @@ function planner() {
     const e = KINDS.find(k => k.id === p.id);
     return el('li', {}, icon(e.icon), el('div', {}, el('b', {}, e.name), el('small', {}, `${nice(p.from)} – ${nice(end(p))}`)), button(say('Delete', 'ลบ'), () => work(() => save(all => all.filter(x => x.from !== p.from)), say('Deleted for everybody.', 'ลบของทุกคนแล้ว')), 'tiny', { disabled: busy }));
   });
+  const field = r => { const i = el('input', { type: 'number', min: 1, max: 1e6, step: 1, required: true, value: costs[r.id], oninput: () => { costs[r.id] = +i.value; } }); return el('label', {}, icon(r.gear ?? ICON[r.id]), el('span', {}, r.title), i); };
+  const shop = el('form', { className: 'shop', onsubmit: e => {
+    e.preventDefault();
+    work(() => save(all => all, { at: Date.now(), cost: { ...costs } }), say('Sent. Every channel has these prices in about 15 minutes at the latest.', 'ส่งแล้ว ทุกช่องจะใช้ราคานี้ภายในประมาณ 15 นาที'));
+  } },
+    ...REWARDS.map(field),
+    row(el('button', { type: 'submit', className: 'main', disabled: busy }, busy ? say('Sending…', 'กำลังส่ง…') : say('Apply for everybody', 'ใช้กับทุกคน')), REWARDS.some(r => costs[r.id] !== r.usual) && button(say('Usual prices', 'ราคาเดิม'), () => { Object.assign(costs, USUAL); draw(); })),
+    el('p', { className: 'small' }, say('Sets all of them on every channel, also where a streamer chose another price.', 'ใช้ทุกราคากับทุกช่อง รวมถึงช่องที่สตรีมเมอร์ตั้งราคาเอง')));
   return [running, card(say('New event', 'เพิ่ม Event'), form),
     card(say('Planned', 'ที่วางไว้'), plans.length ? el('ul', { className: 'plans' }, ...plans) : el('p', { className: 'small' }, say('Nothing. The events take turns by themselves.', 'ยังไม่มี Event จะวนไปเองตามปกติ'))),
+    card(say('Reward prices', 'ราคา Reward'), shop),
     row(button(say('Remove the key from this browser', 'ลบคีย์ออกจากเบราว์เซอร์นี้'), forget, 'tiny'))];
 }
 function draw() { const top = view.scrollTop; view.replaceChildren(...(list ? planner() : login())); view.scrollTop = top; }

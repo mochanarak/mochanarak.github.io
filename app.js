@@ -13,7 +13,7 @@ import { Place } from './place.js';
 import { Queue } from './queue.js';
 import { pack } from './mirror.js';
 import { Rate } from './rate.js';
-import REWARDS, { GONE, titleNow } from './rewards.js';
+import REWARDS, { GONE, price, titleNow } from './rewards.js';
 import { Save, fromCode, toCode } from './save.js';
 import { foreman } from './site.js';
 import { Twitch, terms, termsOf } from './twitch.js';
@@ -44,8 +44,8 @@ if (thai) $('notice').replaceChildren(el('b', {}, 'โหลดมอคค่�
 // ------------------------------------------------------------------ the parts
 const save = new Save(mine + '.game'), channel = new BroadcastChannel(mine);
 const PLAN = mine + '.events';
-let known = '';
-try { known = localStorage.getItem(PLAN) ?? ''; plan(JSON.parse(known || '{}').events); } catch { /* the built-in events */ }
+let known = '', prices = null;
+try { known = localStorage.getItem(PLAN) ?? ''; const { events, prices: p } = JSON.parse(known || '{}'); plan(events); prices = price(p); } catch { /* the built-in events and prices */ }
 const game = new Game({
   data: save.load(), tell: (what, x) => heard[what]?.(x),
   waiting: id => [queue.now, ...queue.jobs].reduce((n, j) => n + (j?.id === id && !j.over ? game.real(j.people).length + (j.pieces ?? 0) : 0), 0),
@@ -72,6 +72,7 @@ const petting = new Petting({ touch(people) {
 } });
 const twitch = new Twitch({
   clientId: fake ? 'fake-client' : config.clientId, list: REWARDS, gone: GONE,
+  prices, onPrices: () => note(say('Mocha has new reward prices.', 'มอคค่าอัปเดตราคา Reward แล้ว')),
   ...(fake && { key: 'mocha.practice', at: { id: location.origin + '/oauth2', api: location.origin + '/helix', socket: `ws://${here}/ws`, trusts: u => u.startsWith(`ws://${here}/`) } }),
   available: kind => !REWARD[kind] || game.available(kind), titleNow: kind => titleNow(kind, game.site), onAir: yes => { game.live = yes; post(); },
   onRedeem: r => {
@@ -505,14 +506,16 @@ async function watch(more) {
   const at = { id: twitch.at.id, api: twitch.at.api }, token = JSON.stringify(twitch.token);
   if (state.name === 'live') (await helper)?.active?.postMessage({ lock, clientId: twitch.clientId, at, token, me: twitch.me, ...more });
 }
-/** The rate-up plan for all streamers, made with events.html. Without internet or without a plan he keeps what he knew. */
+/** The rate-up plan and the prices for all streamers, made with events.html. Without internet or without a plan he keeps what he knew. */
 async function planning() {
   try {
     const r = await fetch('events.json', { cache: 'no-cache' }), text = r.ok ? await r.text() : known;
-    if (text === known) return;
-    const { events } = JSON.parse(text);
+    if (text === known) return void twitch.reprice();                                   // only what Twitch did not take before
+    const { events, prices } = JSON.parse(text);
     if (!Array.isArray(events)) return;
     game.replan(events);
+    twitch.prices = price(prices);
+    twitch.reprice();
     known = text;
     localStorage.setItem(PLAN, text);
   } catch { /* the next time */ }
@@ -549,6 +552,7 @@ function post(busy) {
       game: data, hidden: hidden.map(id => [id, viewers[id]?.name ?? say('A viewer', 'ผู้ชม')]), leaders: game.leaders(), can: { bones: game.can('bones'), ticket: game.can('ticket') },
       asleep: game.asleep, comfy: game.comfy, busy: rate.busy, wish: game.wish && { id: game.wish.id, until: game.wish.until }, site: game.site && { ...game.site, helpers: (game.data.helpers[game.site.id] ?? []).filter(id => !hidden.includes(id)).map(id => viewers[id]?.name).filter(Boolean) }, plans: game.plans, trays: game.trays, usable: game.usable, using: using(), counts: game.counts, bowls: Object.keys(BOWLS).filter(id => game.eats(id)).map(id => [id, game.data.bowls[id].length, game.needs.includes(id), game.holds(id)]),
       event: game.event && { ...game.event, up: game.event.up.filter(id => ITEM[id]).map(id => [id, game.chance(id)]) }, sure: game.sure, luck: game.luck, shakes: game.shakes, wanting: game.wanting, twitch: { ...state, again: !!twitch.token }, client: !!twitch.clientId,
+      costs: Object.fromEntries(REWARDS.map(r => [r.id, r.cost])),
       rewards: [...twitch.mine.values()].map(r => ({ kind: twitch.kindOf(r), ...termsOf(r), on: r.is_enabled || r.is_paused, seen: r.is_enabled })).filter(r => r.kind),
       turn,
       steps: [!!editing && steps.back.some(x => x !== layout()), !!editing && !!steps.on.length], obs: inObs, aspect: shape(), awake: !!unity, away, old, stand: Object.fromEntries(Object.entries(stand).map(([k, t]) => [k, { ...t, s: +t.s.toFixed(3), d: +t.d.toFixed(3) }])),

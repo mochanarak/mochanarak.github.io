@@ -39,13 +39,14 @@ export class Twitch {
   /** list: Mocha's rewards, gone: the ones he used to have (rewards.js).  onState({name, ...}): off | code | connecting | live | problem.
    *  onRedeem({redemption, reward, kind, id, name, cost, self}): false gives the points back.  onRewards(): something about his rewards is new.
    *  available(kind): should viewers see this reward at the moment?  titleNow(kind): what it should be called at the moment, '' if that never changes.
+   *  prices: {at, cost} for all streamers, see price() in rewards.js.  onPrices(): this channel has them now.
    *  onAir(yes): the stream has begun or ended. Everybody may know that, it needs no permission. */
-  constructor({ clientId, list = [], gone = [], onState, onRedeem, onRewards = () => {}, available = () => true, titleNow = () => '', onAir = () => {}, store = globalThis.localStorage, at = TWITCH, key = 'mocha.twitch', second = 1000 }) {
-    Object.assign(this, { clientId, list, gone, onState, onRedeem, onRewards, available, titleNow, onAir, store, at, key, second });
+  constructor({ clientId, list = [], gone = [], onState, onRedeem, onRewards = () => {}, available = () => true, titleNow = () => '', onAir = () => {}, prices = null, onPrices = () => {}, store = globalThis.localStorage, at = TWITCH, key = 'mocha.twitch', second = 1000 }) {
+    Object.assign(this, { clientId, list, gone, onState, onRedeem, onRewards, available, titleNow, onAir, prices, onPrices, store, at, key, second });
     this.mine = new Map();                            // rewards Mocha made: id -> what Twitch says about it
     this.kinds = this.read(key + '.rewards') ?? {};   // id on Twitch -> id in rewards.js, so the streamer can rename them
     this.awake = null;                                // null: still loading. true: the game runs, rewards on. false: rewards off
-    this.turning = Promise.resolve();
+    this.turning = this.pricing = Promise.resolve();
     this.seen = new Set();
     this.live = false;                                // is the stream on?
     this.taken = new Set();                           // titles that Twitch did not take, because the streamer has a reward with that name
@@ -300,7 +301,30 @@ export class Twitch {
     this.store.setItem?.(this.key + '.rewards', JSON.stringify(this.kinds));
     const had = this.given, has = [...this.mine.values()].map(r => this.kindOf(r)).filter(x => x && !had.includes(x));
     if (has.length) this.remember([...had, ...new Set(has)]);
+    this.reprice();
     this.onRewards();
+  }
+
+  /** The prices for all streamers go over what this channel had, once each time they are applied. What the streamer changes after that stays, until the next time. What fails is tried again when this is called again. */
+  reprice() {
+    return this.pricing = this.pricing.then(async () => {
+      const { run, prices, me } = this, key = this.key + '.priced', all = this.read(key) ?? {}, done = all[me?.user_id] ?? {};
+      if (!prices || !me || !this.token) return;
+      let news = 0;
+      for (const w of [...this.mine.values()]) {
+        const kind = this.kindOf(w), cost = prices.cost[kind];
+        if (!cost || done[kind] === prices.at) continue;
+        if (w.cost !== cost) {
+          await this.change(w.id, { cost });
+          if (run !== this.run) return;
+          if (this.mine.get(w.id)?.cost !== cost) continue;
+          news++;
+        }
+        done[kind] = prices.at;
+        this.store.setItem?.(key, JSON.stringify({ ...all, [me.user_id]: done }));
+      }
+      if (news) this.onPrices();
+    }).catch(() => {});
   }
 
   /** Takes a reward off the channel that is not in the game any more. Hidden first and the waiting points back, because Twitch keeps those of a deleted reward. What fails is tried again next time. */
@@ -329,6 +353,7 @@ export class Twitch {
     }
     this.store.setItem?.(this.key + '.rewards', JSON.stringify(this.kinds));
     this.onRewards();
+    this.reprice();                                                                 // new ones have them already: a price the streamer sets from now on stays
     if (this.awake !== null) await this.setAwake(this.awake);
     return out;
   }
