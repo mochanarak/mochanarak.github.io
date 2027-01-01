@@ -1,6 +1,6 @@
 // The planner: rate-up events and reward prices for every streamer. It writes events.json in Mocha's public repository, and every Mocha looks at that file
 // every five minutes (planning() in app.js). The key is never part of the game: it is typed in once and stays in this browser.
-import BOARDS from './boards.js';
+import { ICON } from './boards.js';
 import EVENTS, { dayOf, eventAt, plan, stillOpen } from './events.js';
 import ITEMS from './items.js';
 import { say, thai } from './lang.js';
@@ -20,7 +20,7 @@ const today = () => dayOf(Date.now()), end = p => new Date(Date.parse(p.from) + 
 const nice = day => new Date(day).toLocaleDateString(thai ? 'th-TH-u-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const fresh = () => ({ id: KINDS[0].id, from: today(), days: 7, up: [...KINDS[0].up] });
 let made = fresh();
-const ICON = Object.fromEntries(BOARDS.map(b => [b.id, b.icon])), costs = {};             // costs: what stands in the fields
+const costs = {};             // costs: what stands in the fields
 const USUAL = Object.fromEntries(REWARDS.map(r => [r.id, r.usual]));
 
 const WRONG = {

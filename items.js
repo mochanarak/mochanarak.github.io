@@ -4,7 +4,7 @@ import { say } from './lang.js';
 
 export const RARE = ['Common', 'Rare', 'Epic', 'Legendary'];
 export const SLOTS = {
-  head: say('Hats', 'หมวก'), face: say('Faces', 'ใบหน้า'), neck: say('Neck', 'รอบคอ'), back: say('Back', 'บนหลัง'), fur: say('Fur colours', 'สีขน'), trail: say('Trails', 'ลูกเล่นตามตัว'),
+  head: say('Hats', 'หมวก'), face: say('Faces', 'ใบหน้า'), neck: say('Neck', 'รอบคอ'), back: say('Back', 'บนหลัง'), fur: say('Fur colours', 'สีขน'), cut: say('Haircuts', 'ทรงขน'), trail: say('Trails', 'ลูกเล่นตามตัว'),
   ball: say('Balls', 'ลูกบอล'), bowl: say('Bowls', 'ชามข้าว'), bed: say('Beds', 'ที่นอน'), decor: say('Decorations', 'ของแต่งบ้าน'), gym: say('Sport', 'ออกกำลังกาย'), scale: say('Scales', 'ตาชั่ง'), floor: say('Floors', 'พื้น'),
 };
 
@@ -21,18 +21,21 @@ const TH = {
   Plant: 'กระถางต้นไม้', Sign: 'ป้ายเด็กดี', House: 'บ้าน|มอค', Campfire: 'กองไฟอุ่น',
   Hurdle: 'รั้วกระโดด', JumpRope: 'เชือกกระโดด', Trampoline: 'แทรม+โพลีน', Treadmill: 'ลู่วิ่ง', Pool: 'สระน้ำ|เป่าลม', Wheel: 'วงล้อยักษ์', Scale: 'ตาชั่ง|มอค',
   FeedTray: 'ชามข้าว|ใบ+ใหญ่', Feeder: 'เครื่องให้|อาหาร', WaterTray: 'ชามน้ำ|ใบ+ใหญ่', BerryBush: 'พุ่มบลู|เบอร์+รี',
-  Cocoa: 'สีดาม', Vanilla: 'สีวานิลลา', Strawberry: 'สีสตรอว์|เบอร์รี', Matcha: 'สีมัทฉะ', Midnight: 'สีเที่ยงคืน', Golden: 'สีทอง',
+  Cocoa: 'สีดาม', Vanilla: 'สีวานิลลา', Strawberry: 'สีสตรอว์|เบอร์รี', Matcha: 'สีมัทฉะ', Midnight: 'สีเที่ยงคืน', Golden: 'สีทอง', LionCut: 'ทรงสิงโต',
   Bubbles: 'ฟองสบู่', Hearts: 'หัวใจลอย', Petals: 'กลีบซากุระ', Snow: 'หิมะโปรย', Stars: 'ดาวระยิบ',
   FloorWood: 'พื้นไม้', FloorSand: 'ทรายชายหาด', FloorTiles: 'พื้นตาราง', FloorRug: 'พรมนุ่ม', FloorSnow: 'หิมะฟู', FloorLeaves: 'ใบไม้ร่วง', FloorFlowers: 'ทุ่งดอกไม้',
   FloorCake: 'เค้กสตรอว์|เบอร์รี', FloorPond: 'บึงดอกบัว', FloorLava: 'พื้นลาวา', FloorRainbow: 'ถนนสายรุ้ง', FloorDisco: 'ฟลอร์ดิสโก้', FloorGalaxy: 'กาแล็กซีจิ๋ว',
 };
 /** There is only room for one of these. Of everything else he can wear, use and have on his floor as much as the streamer likes. */
-export const ONE = ['fur', 'bowl', 'floor'];
+export const ONE = ['fur', 'cut', 'bowl', 'floor'];
 /** These come out of a box as a plan, or make his bowls better. How many pieces each needs: one is one material of the streamer's, or one viewer who helps. */
 export const BUILD = { Hurdle: 20, Scale: 20, House: 35, Trampoline: 38, Treadmill: 45, Campfire: 45, Pool: 60, FeedTray: 15, Feeder: 45, WaterTray: 15, BerryBush: 45, Wheel: 88 };
 /** Until 2026-12-31 they needed so many times fewer. A game from before that keeps what is finished, and how far the rest is. */
 export const GREW = 2.5;
 export const pieces = id => BUILD[id] ?? 0;
+/** What he can break: everything that stands on his floor except his bowls. And how many pieces a repair needs, a small part of what it took to build it. */
+export const FRAGILE = ['bed', 'decor', 'gym', 'scale'];
+export const mending = id => (FRAGILE.includes(ITEMS.find(i => i.id === id)?.slot) ? Math.max(2, Math.round(pieces(id) * 0.08)) : 0);
 
 const make = (slot, rows) => rows.map(([id, name, rare]) => { const names = [name, TH[id].replace('|', '\u200b').replace('+', '\u2060')]; return { id, name: say(...names), names, slot, rare }; });
 const ITEMS = [
@@ -50,6 +53,7 @@ const ITEMS = [
   ...make('gym', [['Hurdle', 'Little Hurdle', 0], ['JumpRope', 'Jump Rope', 0], ['Trampoline', 'Trampoline', 1], ['Treadmill', 'Treadmill', 1], ['Pool', 'Paddling Pool', 2], ['Wheel', 'Giant Wheel', 3]]),        // each brings a reward along, see rewards.js
   ...make('scale', [['Scale', 'Doggy Scales', 0]]),                                  // shows his weight on the stream while he stands on it
   ...make('fur', [['Cocoa', 'Cocoa Fur', 0], ['Vanilla', 'Vanilla Fur', 0], ['Strawberry', 'Strawberry Fur', 1], ['Matcha', 'Matcha Fur', 1], ['Midnight', 'Midnight Fur', 2], ['Golden', 'Golden Fur', 3]]),
+  ...make('cut', [['LionCut', 'Lion Cut', 1]]),
   ...make('trail', [['Bubbles', 'Bubble Trail', 0], ['Hearts', 'Heart Trail', 0], ['Petals', 'Cherry Petals', 1], ['Snow', 'Snowfall', 1], ['Stars', 'Star Trail', 2]]),
   ...make('floor', [
     ['FloorWood', 'Wooden Floor', 0], ['FloorSand', 'Beach Sand', 0], ['FloorTiles', 'Checkered Tiles', 0],

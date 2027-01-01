@@ -6,6 +6,7 @@ import config from './config.js';
 import { plan, stillOpen } from './events.js';
 import { forUnity, stage } from './floor.js';
 import { BOWLS, Game, ITEM, REWARD } from './game.js';
+import { mending } from './items.js';
 import { Hud } from './hud.js';
 import { say, speak, thai } from './lang.js';
 import { Petting } from './petting.js';
@@ -74,10 +75,10 @@ const twitch = new Twitch({
   clientId: fake ? 'fake-client' : config.clientId, list: REWARDS, gone: GONE,
   prices, onPrices: () => note(say('Mocha has new reward prices.', 'มอคค่าอัปเดตราคา Reward แล้ว')),
   ...(fake && { key: 'mocha.practice', at: { id: location.origin + '/oauth2', api: location.origin + '/helix', socket: `ws://${here}/ws`, trusts: u => u.startsWith(`ws://${here}/`) } }),
-  available: kind => !REWARD[kind] || game.available(kind), titleNow: kind => titleNow(kind, game.site), onAir: yes => { game.live = yes; post(); },
+  available: kind => !REWARD[kind] || game.available(kind), titleNow: kind => titleNow(kind, game.work(kind)), onAir: yes => { game.live = yes; post(); },
   onRedeem: r => {
     if (r.kind === 'pet') { petting.add(r); return true; }
-    if (['bowl', 'build'].includes(REWARD[r.kind].when) && !game.available(r.kind)) return false;     // it was filled, finished or put away a moment ago: the points go back
+    if (['bowl', 'build', 'fix', 'gear'].includes(REWARD[r.kind].when) && !game.available(r.kind)) return false;     // it was filled, finished, put away or broken a moment ago: the points go back
     queue.add(r.kind, r);
     sync();
     return true;
@@ -169,17 +170,24 @@ function arrange() {
   post();
 }
 
-/** What he wears and what stands on his floor, and what is being built there: "gym:Treadmill:0.25", a quarter of it is done. */
-let dressed = '', built = '', rising;                 // rising: which thing is being built
-/** The streamer has just used material: it goes in when the hammer has done its work. */
-const using = () => [queue.now, ...queue.jobs].reduce((n, j) => n + (j && !j.over ? j.pieces ?? 0 : 0), 0);
+/** What he wears and what stands on his floor, what is being built there: "gym:Treadmill:0.25", a quarter of it is done. And what of it is broken: "House:0.5", half repaired. */
+let dressed = '', built = '', cracked = '';
+const rising = {};                                    // what viewers and material work on, to build and to repair
+/** The streamer has just used material: it goes in when the hammer has done its work. kind: only for building (build) or a repair (fix). */
+const using = kind => [queue.now, ...queue.jobs].reduce((n, j) => n + (j && !j.over && (!kind || j.id === kind) ? j.pieces ?? 0 : 0), 0);
+/** What is being built or repaired, with all the panel wants to know. */
+const workOf = kind => { const w = game.work(kind), { viewers, hidden, helpers } = game.data; return w && { ...w, usable: game.usable(kind), using: using(kind), helpers: (helpers[w.id] ?? []).filter(id => !hidden.includes(id)).map(id => viewers[id]?.name).filter(Boolean) }; };
 function dress(again) {
-  const { site } = game, now = look(), next = site ? [site.slot, site.id, (site.done / site.all).toFixed(3)].join(':') : '';
+  const { site } = game, now = look(), next = site ? [site.slot, site.id, (site.done / site.all).toFixed(3)].join(':') : '', bad = game.data.worn.filter(id => game.broken(id)).map(id => `${id}:${(game.data.broken[id] / mending(id)).toFixed(3)}`).join();
   const wear = () => (now !== dressed || again) && send('Wear', dressed = now), build = () => (next !== built || again) && send('Site', built = next);
   build(); wear();                                    // a finished thing takes the place of its plan
-  if (site?.id === rising) return;
-  rising = site?.id;
-  twitch.settle(queue.leave('build'), false);                     // it was put away or finished: whoever still waits to help gets the points back
+  if (bad !== cracked || again) send('Broken', cracked = bad);
+  for (const kind of ['build', 'fix']) {
+    const id = game.work(kind)?.id;
+    if (id === rising[kind]) continue;
+    rising[kind] = id;
+    twitch.settle(queue.leave(kind), false);                      // it was put away or finished: whoever still waits to help gets the points back
+  }
 }
 
 /** His bowls as Unity shows them: how full food and water are, 0 to 3, how good they are, 1 to 3, and whether a blueberry floats in the water. -1: viewers cannot fill it, so there is none. */
@@ -216,8 +224,9 @@ window.addEventListener('mocha', ({ detail }) => {
   else if (job && !job.over) {
     const { level } = game.data, { people } = job;
     job.over = true;
-    if (job.pieces && job.site === game.site?.id) game.craft(job.pieces);
+    if (job.pieces && job.site === game.work(job.id)?.id) game.craft(job.pieces, job.id);
     game.finish(job.id, people, job.site);
+    if (job.id === 'break') send('Broken', cracked);           // he was faster than the streamer, or the other way round: the game knows
     if (job.id === 'clean') send('Mess', game.data.poop);      // the streamer has swept: only viewers can clean up, so it is back
     twitch.settle(people, true);
     job.people = [];                                  // they had their turn. What follows is his own surprise: only if nobody waits, and a new level has its own joy
@@ -239,8 +248,10 @@ function play(job) {
   if (job.box) { wishes.rub(); grow(true); return send('Play', job.box); }      // boxes come from the top
   const what = REWARD[job.id];
   if (what?.tall) { job.tall = true; grow(true); }                // so does he, on a trampoline
-  const { site } = game, n = game.real(job.people).length, more = job.id === 'build' ? (site ? Math.min(1, (site.done + n + (job.pieces ?? 0)) / site.all).toFixed(3) : '') : BOWLS[job.id] ? heap(job.id, Math.min(game.holds(job.id), game.data.bowls[job.id].length + (n || +game.data.set.cheat))) : MEALS[job.id] ? heap(MEALS[job.id], game.data.bowls[MEALS[job.id]].length - 1) : '';
-  job.site ??= site?.id;
+  const work = ['build', 'fix'].includes(job.id) && game.work(job.id), n = game.real(job.people).length, more = work ? Math.min(1, (work.done + n + (job.pieces ?? 0)) / work.all).toFixed(3) : BOWLS[job.id] ? heap(job.id, Math.min(game.holds(job.id), game.data.bowls[job.id].length + (n || +game.data.set.cheat))) : MEALS[job.id] ? heap(MEALS[job.id], game.data.bowls[MEALS[job.id]].length - 1) : '';
+  if (job.id === 'break') { job.site ??= game.victim(); return send('Play', job.site ? 'break:' + job.site : 'Smirk*1'); }
+  if (work) job.site ??= work.id;
+  if (job.id === 'fix') return send('Play', work ? `fix:${work.id},${more}` : 'Wow*1');
   send('Play', (what?.play ?? job.id) + (more === '' ? '' : ':' + more));
 }
 const MEALS = Object.fromEntries(Object.entries(BOWLS).map(([id, b]) => [b.act, id]));       // eat: feed, drink: water
@@ -346,7 +357,14 @@ const heard = {
   quests({ bones, stuff }) { hud.flash({ tone: 'quest', icon: 'trophy', big: say('Good job, chat!', 'เก่งมากน้าบทุกคน'), end: gains({ bones, stuff }) }); },
   serve(id) { bowls(); send('Serve', id); },
   berry({ who }) { hud.flash({ tone: 'wish', art: item('BerryBush', 'icon'), small: who ? say(`${hud.name(who)}'s water had a surprise in it`, `น้ำของ ${hud.name(who)} มีเซอร์ไพรส์`) : '', big: say('A blueberry!', 'เจอบลูเบอร์รี!') }); },
-  built({ id, who }) { hud.flash({ tone: 'r' + ITEM[id].rare, seconds: 9, art: item(id, 'icon'), small: who.length ? say(`Built by ${hud.all(who)}`, `สร้างโดย ${hud.all(who)}`) : '', big: say(`${ITEM[id].name} is ready!`, `${ITEM[id].name} เสร็จแล้ว!`) }); },
+  built({ id, who, fix }) {
+    const all = hud.all(who), { name } = ITEM[id];
+    hud.flash({ tone: 'r' + ITEM[id].rare, seconds: fix ? 6 : 9, art: item(id, 'icon'), small: !who.length ? '' : fix ? say(`Repaired by ${all}`, `ซ่อมโดย ${all}`) : say(`Built by ${all}`, `สร้างโดย ${all}`), big: fix ? say(`${name} works again!`, `${name} ใช้ได้แล้ว!`) : say(`${name} is ready!`, `${name} เสร็จแล้ว!`) });
+  },
+  broke({ id }) {
+    hud.flash({ tone: 'quest', seconds: 6, art: item(id, 'icon'), small: say('Oops!', 'อุ๊ย!'), big: say(`Mocha broke the ${ITEM[id].name}`, `มอคทำ${ITEM[id].name}พัง`) });
+    for (const r of REWARDS) if (r.gear === id) twitch.settle(queue.leave(r.id), false);      // whoever waits for it gets the points back
+  },
   tidy() { send('Mess', 0); this.change(); },
   event(e) { if (e) hud.flash({ tone: 'quest', icon: e.icon, big: e.name, end: stillOpen(e.until) }); post(); },
   day() { save.keep(game.data); this.change(); },
@@ -364,7 +382,7 @@ function offer() {
 /** Some rewards come and go with the game: his bowls, cleaning, sport with a thing he owns. */
 let seeing = '';
 function sync() {
-  const now = REWARDS.filter(r => r.when && game.available(r.id)).map(r => r.id + titleNow(r.id, game.site)).join();
+  const now = REWARDS.filter(r => r.when && game.available(r.id)).map(r => r.id + titleNow(r.id, game.work(r.id))).join();
   if (now !== seeing && twitch.awake) twitch.setAwake(true);
   seeing = now;
 }
@@ -376,7 +394,7 @@ function said({ added, failed }) {
 /** A reward comes to the channel by itself as soon as he can do it. The streamer only has to switch off what they do not like. */
 async function supply() {
   if (state.name !== 'live') return;
-  const done = await twitch.supply(REWARDS.filter(r => !r.gear || game.has(r.gear)));
+  const done = await twitch.supply(REWARDS.filter(r => !r.gear || game.made(r.gear)));
   if (done && (done.added || done.failed.length)) said(done);
 }
 
@@ -550,7 +568,7 @@ function post(busy) {
     channel.postMessage({ state: {
       thai, other: !!renaming().length,
       game: data, hidden: hidden.map(id => [id, viewers[id]?.name ?? say('A viewer', 'ผู้ชม')]), leaders: game.leaders(), can: { bones: game.can('bones'), ticket: game.can('ticket') },
-      asleep: game.asleep, comfy: game.comfy, busy: rate.busy, wish: game.wish && { id: game.wish.id, until: game.wish.until }, site: game.site && { ...game.site, helpers: (game.data.helpers[game.site.id] ?? []).filter(id => !hidden.includes(id)).map(id => viewers[id]?.name).filter(Boolean) }, plans: game.plans, trays: game.trays, usable: game.usable, using: using(), counts: game.counts, bowls: Object.keys(BOWLS).filter(id => game.eats(id)).map(id => [id, game.data.bowls[id].length, game.needs.includes(id), game.holds(id)]),
+      asleep: game.asleep, comfy: game.comfy, busy: rate.busy, wish: game.wish && { id: game.wish.id, until: game.wish.until }, site: workOf('build'), wreck: workOf('fix'), plans: game.plans, trays: game.trays, using: using(), counts: game.counts, bowls: Object.keys(BOWLS).filter(id => game.eats(id)).map(id => [id, game.data.bowls[id].length, game.needs.includes(id), game.holds(id)]),
       event: game.event && { ...game.event, up: game.event.up.filter(id => ITEM[id]).map(id => [id, game.chance(id)]) }, sure: game.sure, luck: game.luck, shakes: game.shakes, wanting: game.wanting, twitch: { ...state, again: !!twitch.token }, client: !!twitch.clientId,
       costs: Object.fromEntries(REWARDS.map(r => [r.id, r.cost])),
       rewards: [...twitch.mine.values()].map(r => ({ kind: twitch.kindOf(r), ...termsOf(r), on: r.is_enabled || r.is_paused, seen: r.is_enabled })).filter(r => r.kind),
@@ -595,6 +613,7 @@ const wishes = {
     else if (what === 'tired') { d.tired = to; send('Winded', to ? '' : 0); }
     else if (Object.hasOwn(d.belly, what)) d.belly[what] = to;
     else if (what === 'board') return game.data.set.card ? hud.award(to) : note(say('Switch on the info card first.', 'เปิดการ์ดข้อมูลก่อน'), { bad: true });
+    else if (what === 'break' && d.set.cheat) { const id = to ?? game.victim(); if (!id) note(say('Nothing stands there that he could break.', 'ไม่มีของบนพื้นให้มอคทำพัง'), { bad: true }); else if (!queue.jobs.some(j => j.id === 'break')) { queue.jobs.push({ id: 'break', people: [], site: id }); queue.next(); } }
     else if (d.set.cheat) cheat(what, to);
     game.feel();
     heard.change();
@@ -604,15 +623,15 @@ const wishes = {
   carry, cancel, drop: pay => unpack(pay, 'drop'), open: pay => unpack(pay, 'box'), openAll: unpackAll,
   wear(id) { game.wear(id); },
   /** The streamer uses one material. Whoever clicks again while the hammer is busy gets those pieces with its next round. */
-  craft() {
-    if (!game.usable) return;
-    const next = queue.jobs.find(j => j.pieces);
-    if (next) next.pieces++; else { queue.jobs.unshift({ id: 'build', people: [], pieces: 1, site: game.site.id }); queue.next(); }
+  craft(kind = 'build') {
+    if (!game.usable(kind)) return;
+    const next = queue.jobs.find(j => j.pieces && j.id === kind);
+    if (next) next.pieces++; else { queue.jobs.unshift({ id: kind, people: [], pieces: 1, site: game.work(kind).id }); queue.next(); }
     sync();
     post();
   },
   // practice only
-  help(what) { if (!fake) return; if (what === 'stuff') game.loot(3); else if (game.available('build')) queue.add('build', { id: 'practice' + Math.floor(Math.random() * 4), name: ['Ploy', 'Beam', 'Mint', 'Tee'][Math.floor(Math.random() * 4)], cost: 0 }); heard.change(); },
+  help(what) { if (!fake) return; if (what === 'stuff') game.loot(3); else if (game.available(what)) queue.add(what, { id: 'practice' + Math.floor(Math.random() * 4), name: ['Ploy', 'Beam', 'Mint', 'Tee'][Math.floor(Math.random() * 4)], cost: 0 }); heard.change(); },
   // One of his things goes up, along with the hand, and down again. Mocha comes and has a look.
   lift(kind, at) {
     if (!stand[kind] || loaded < 2 || carrying) return;
@@ -697,7 +716,7 @@ const wishes = {
   /** His rewards on Twitch still have the names of the other language. Names the streamer made up stay. */
   async rename() {
     let ok = true;
-    for (const [r, w] of renaming()) ok = await twitch.change(r.id, { title: titleNow(w.id, game.site) || w.title, prompt: w.prompt }) && !twitch.why && ok;
+    for (const [r, w] of renaming()) ok = await twitch.change(r.id, { title: titleNow(w.id, game.work(w.id)) || w.title, prompt: w.prompt }) && !twitch.why && ok;
     ok ? note(say('His rewards have their new names on Twitch.', 'เปลี่ยนชื่อ Reward บน Twitch แล้ว')) : sorry();
     post();
   },
@@ -713,6 +732,7 @@ function cheat(what, n = 1) {
   else if (what === 'stuff') d.stuff += n;
   else if (what === 'level') { const more = d.need - d.hearts; game.give(more); game.gained -= more; }       // it says nothing about how lively chat is
   else if (what === 'day') game.newDay(Date.now());
+  else if (what === 'mend') for (const id of Object.keys(d.broken)) { game.put(id, game.left(id)); game.ready(id); }
   else if (what === 'salt') d.salt += n;
   else if (what === 'sure') d.sinceItem = B.itemWithin - 1;
   else if (what === 'epic') d.sinceEpic = B.epicWithin - 1;
@@ -743,7 +763,7 @@ channel.onmessage = ({ data }) => {
 
 const map = new Place($('edit'), { mark: () => wishes.mark(), change: part => wishes.set(part), move: (...x) => wishes.move(...x), put: () => wishes.put(), big: () => (inObs ? Math.max(1, yard.clientHeight / 560) : 1) });
 pickable(yard, { scene: () => loaded === 2 && !carrying && !editing && !queue.now?.box && { view, all: stand, him }, lift: (...x) => wishes.lift(...x), rub: at => wishes.rub(at), move: (...x) => wishes.move(...x), put: () => wishes.put(), outline: !inObs,
-  tap: inObs ? null : foreman(yard, { get: () => loaded === 2 && !editing && { site: game.site, stuff: game.data.stuff, usable: game.usable, using: using(), trays: game.trays, view, all: stand }, craft: () => wishes.craft(), away: id => wishes.wear(id), place: id => wishes.wear(id) }) });
+  tap: inObs ? null : foreman(yard, { get: () => loaded === 2 && !editing && { site: workOf('build'), wreck: workOf('fix'), stuff: game.data.stuff, using: using(), trays: game.trays, view, all: stand }, craft: kind => wishes.craft(kind), away: id => wishes.wear(id), place: id => wishes.wear(id) }) });
 
 // The menu on the left, Mocha has the rest of the page. The button that brings it back only shows while the mouse moves.
 const CLOSED = mine + '.menu';

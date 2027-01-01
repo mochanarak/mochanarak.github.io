@@ -1,13 +1,12 @@
 // What viewers see on stream: the info card, what Mocha needs over his head, and the name of whoever plays with him, right at the broom, the brush or the bowl.
 // Pictures wherever they do, words only where they are needed. No text tells what happens: one can see it.
-import BOARDS from './boards.js';
+import BOARDS, { ICON } from './boards.js';
 import { stillOpen } from './events.js';
 import { ITEM, REWARD, questText, titleOf } from './game.js';
 import { RARE } from './items.js';
 import { say } from './lang.js';
 import { $, el, icon as pic, names, picture, plus, units, whole } from './ui.js';
 
-const ICON = Object.fromEntries(BOARDS.map(b => [b.id, b.icon]));
 const NEWS_FOR = 8;                                     // seconds for one line of the card
 const HELLO = { icon: 'paw', big: say('Play with Mocha', 'มาเล่นกับมอคค่ากันน้าบ') };
 
@@ -43,7 +42,8 @@ export class Hud {
   /** Quests and hints take turns with the leaderboards. All boards come by once before one is repeated. */
   next() {
     const { data, wish, event } = this.game, { set } = data;
-    if (this.turn % 5 === 2 && this.game.site) { this.turn++; return { site: true }; }
+    if (this.turn % 5 === 2 && this.game.site) { this.turn++; return { site: 'build' }; }
+    if (this.turn % 5 === 0 && this.game.wreck) { this.turn++; return { site: 'fix' }; }
     if (this.turn % 10 === 4 && event) { this.turn++; return { icon: event.icon, big: event.name, end: stillOpen(event.until, this.game.now()) }; }
     const quests = data.quests.filter(q => !q.done);
     if (++this.turn % 3 && set.boards) {
@@ -67,9 +67,9 @@ export class Hud {
 
   write({ id, site, icon, small, big, end, art }, fresh) {
     if (site) {
-      const { site: now } = this.game;
+      const now = this.game.work(site);
       if (!now) return;
-      ({ art, small, big, end } = { art: picture(now.id, 'icon'), big: ITEM[now.id].name, end: `${now.done} / ${now.all}`, small: say('Help Mocha build', 'ช่วยมอคค่าสร้าง') });
+      ({ art, small, big, end } = { art: picture(now.id, 'icon'), big: ITEM[now.id].name, end: `${now.done} / ${now.all}`, small: site === 'fix' ? say('Help Mocha repair', 'ช่วยมอคค่าซ่อม') : say('Help Mocha build', 'ช่วยมอคค่าสร้าง') });
     }
     const q = id && this.game.data.quests.find(x => x.id === id);
     if (id && !q) return;

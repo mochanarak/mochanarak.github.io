@@ -5,7 +5,7 @@ import BOARDS from './boards.js';
 import { eventAt, plan } from './events.js';
 import { modern, sound } from './floor.js';
 import { say } from './lang.js';
-import ITEMS, { ALL, BUILD, GREW, ONE, RARE, SETS, UPGRADES, pieces } from './items.js';
+import ITEMS, { ALL, BUILD, GREW, ONE, RARE, SETS, UPGRADES, mending, pieces } from './items.js';
 import QUESTS from './quests.js';
 import REWARDS, { AFTER, REACTIONS } from './rewards.js';
 import { tidy } from './things.js';
@@ -24,7 +24,7 @@ const OLD_FLOOR = JSON.stringify({ tilt: 18, size: 0.19, corners: [[0, 0.9], [1,
 
 /** What viewers fill, what he does with it, and how many minutes it lasts. */
 export const BOWLS = { feed: { act: 'eat', every: B.eatEvery }, water: { act: 'drink', every: B.drinkEvery } };
-const CALM = ['clean', 'build', ...Object.keys(BOWLS)];                                          // he can sleep through these
+const CALM = ['clean', 'build', 'fix', ...Object.keys(BOWLS)];                                          // he can sleep through these
 
 const NOBODY = () => ({ s: {}, day: '', today: 0 });
 const COUNTED = new Set(BOARDS.map(b => b.stat));
@@ -39,6 +39,7 @@ export const fresh = () => ({
   grown: true,                                                                          // saved since the big things need more pieces, see GREW
   pulls: 0, sinceItem: B.itemWithin - 1, sinceEpic: 0, sinceLegend: 0,
   salt: 0, salted: false,                                                               // from boxes with nothing in them. salted: there is some on the next box
+  broken: {}, clumsy: '', tame: B.breakFirst,                                            // id: pieces of its repair so far. The last thing he broke, and the minutes until the next one
   poop: 0, day: '', days: 0, gift: false, quests: [], allDone: false,
   today: { kinds: [], people: 0 },
   bowls: { feed: [''], water: [''] },                                                   // who filled them, the oldest first: one name for each portion
@@ -47,7 +48,7 @@ export const fresh = () => ({
   weight: B.weight.start, tired: 0,                                                     // kilos, and 0 to 1
   viewers: {}, hidden: [],
   set: {
-    poop: true, boards: true, names: true, card: true,                       // the streamer's switches. Wishes, naps, quests, boxes and rate-up events are the game itself: always on
+    poop: true, breaks: true, boards: true, names: true, card: true,                       // the streamer's switches. Wishes, naps, quests, boxes and rate-up events are the game itself: always on
     cheat: false,                                                                       // for trying things out: the streamer counts like a viewer, quests and the gift also count without a stream, and the panel has tools for everything
     loud: 0.6,                                                                          // the clicks of the streamer's own buttons, 0 to 1, see sound.js
     motion: 'smooth',                                                                   // how smoothly he moves: auto, light or smooth, see rate.js
@@ -61,7 +62,7 @@ export const fresh = () => ({
 export class Game {
   /** waiting(id): how many viewers are in the queue with this reward. using(): how much material is in the queue, on its way into what is being built.
    *  live: is the stream on? The page says so, see twitch.js.
-   *  tell(what, detail): act (Mocha wants to do something himself), change, played, wish, need (his bowl is empty, or not any more), level, quest, quests, set (a collection is complete), built (viewers have finished something), tidy (the messes are gone), event (another rate-up), day */
+   *  tell(what, detail): act (Mocha wants to do something himself), change, played, wish, need (his bowl is empty, or not any more), level, quest, quests, set (a collection is complete), built (something is finished, or repaired), broke (he has broken something), tidy (the messes are gone), event (another rate-up), day */
   constructor({ data, now = Date.now, random = Math.random, tell = () => {}, waiting = () => 0, using = () => 0, live = true } = {}) {
     Object.assign(this, { now, random, tell, waiting, using, live });
     this.load(data);
@@ -94,6 +95,8 @@ export class Game {
       this.data.worn = Object.values(worn ?? {});
     }
     this.data.worn = [...new Set(this.data.worn)].filter(id => ITEM[id]);
+    this.data.broken = Object.fromEntries(Object.entries(this.data.broken ?? {}).filter(([id, n]) => mending(id) && this.made(id) && Number.isInteger(n)).map(([id, n]) => [id, Math.min(Math.max(n, 0), mending(id) - 1)]));
+    if (!Number.isFinite(this.data.tame)) this.data.tame = B.breakFirst;
     set.things = tidy(set.things);
     this.event = eventAt(t);
     Object.assign(this, { asleep: false, playing: false, wish: null, lastWish: '', drip: 0, gained: 0, plays: 0, minute: t, lastPlay: t, needed: '', sadAt: t, lately: [], woken: false, sulked: false });      // woken: by a viewer just now. sulked: he went to bed hungry
@@ -149,6 +152,7 @@ export class Game {
     else if (t - this.minute >= MINUTE) {               // how lively is this chat? Levels and quests adjust to it
       d.pace += (this.gained - d.pace) / 40;
       d.rate += (this.plays - d.rate) / 40;
+      if (this.rowdy) d.tame--;
       Object.assign(this, { minute: t, gained: 0, plays: 0 });
     }
     if (!quiet) {
@@ -171,6 +175,7 @@ export class Game {
     const meal = Object.keys(BOWLS).find(id => this.wants(id) && d.bowls[id].length);
     if (meal) this.own(BOWLS[meal].act);
     else if (this.messy && d.poop < B.poopMax && t > this.poopAt) this.own('poop');
+    else if (!quiet && this.counts && d.tame <= 0 && this.rowdy) this.own('break');
     else if (t > this.napAt && (this.comfy || this.needed && t > this.sadAt + B.sadFor * MINUTE)) this.own('nap');      // or nobody has filled his bowl for a while: he sleeps it off
   }
 
@@ -247,14 +252,50 @@ export class Game {
   own(id) { this.playing = true; this.tell('act', id); }
 
   // ---------------------------------------------------------------- building
-  /** Has he got this, ready to use? The big things have to be built first. */
-  has(id) { return !!this.data.items[id] && !this.missing(id); }
+  /** Is it his, and finished? The big things have to be built first. */
+  made(id) { return !!this.data.items[id] && !this.missing(id); }
+  broken(id) { return Object.hasOwn(this.data.broken, id); }
+  /** Ready to use. */
+  has(id) { return this.made(id) && !this.broken(id); }
 
-  /** It stands on his floor right now, or he wears it. */
-  uses(id) { return this.data.worn.includes(id); }
+  /** It stands on his floor right now and works, or he wears it. */
+  uses(id) { return this.data.worn.includes(id) && !this.broken(id); }
 
   /** How many pieces it still needs. */
   missing(id) { return Math.max(0, pieces(id) - (this.data.built[id] ?? 0)); }
+
+  /** What he could break now. Not the one from last time, if there is another one. Nothing while something broken still stands there. */
+  get fragile() {
+    const { worn, clumsy } = this.data, all = worn.some(id => this.broken(id)) ? [] : worn.filter(id => mending(id)), others = all.filter(id => id !== clumsy);
+    return others.length ? others : all;
+  }
+  victim() { const all = this.fragile; return all.length ? this.pick(all) : undefined; }
+  /** It only makes sense while viewers can help to repair it. */
+  get rowdy() { return this.data.set.breaks && this.offered.has('fix') && this.fragile.length > 0; }
+
+  /** It is broken: no use and no bonus until it is repaired. Nothing else is lost. */
+  smash(id = this.victim()) {
+    const d = this.data;
+    if (!mending(id) || !this.uses(id)) return;
+    d.broken[id] = 0;
+    d.clumsy = id;
+    d.tame = Math.round(this.between(...B.breakEvery));
+    delete d.helpers[id];
+    if (this.wish && REWARD[this.wish.id].gear === id) { this.wish = null; this.wishAt = this.now() + 20e3; this.tell('wish'); }
+    this.tell('broke', { id });
+    this.tell('wear');
+  }
+
+  /** How many pieces are left, to build it or to repair it. */
+  left(id) { return this.broken(id) ? mending(id) - this.data.broken[id] : this.missing(id); }
+  /** So many more are in. */
+  put(id, n) { const list = this.broken(id) ? this.data.broken : this.data.built; list[id] = (list[id] ?? 0) + n; }
+
+  /** What is broken and stands there: {id, slot, done, all}, or nothing. */
+  get wreck() { const id = this.data.worn.find(x => this.broken(x)); return id ? { id, slot: ITEM[id].slot, all: mending(id), done: this.data.broken[id] } : null; }
+
+  /** Viewers and material do the same for both of these, each with a reward of its own. kind: build or fix. */
+  work(kind) { return kind === 'fix' ? this.wreck : this.site; }
 
   /** What is being built: {id, slot, done, all}, or nothing. */
   get site() {
@@ -265,9 +306,9 @@ export class Game {
   }
 
   /** How many pieces the streamer can add with the material he has. Those that viewers have paid for already are theirs. */
-  get usable() {
-    const { site } = this;
-    return site ? Math.max(0, Math.min(site.all - site.done - this.waiting('build'), this.data.stuff - this.using())) : 0;
+  usable(kind = 'build') {
+    const work = this.work(kind);
+    return work ? Math.max(0, Math.min(work.all - work.done - this.waiting(kind), this.data.stuff - this.using())) : 0;
   }
 
   /** Can this be built or used? What he has found, and the next step for each of his bowls. */
@@ -277,12 +318,12 @@ export class Game {
   get plans() { return Object.keys(BUILD).filter(id => this.owns(id) && this.missing(id)); }
 
   /** Viewers add a piece each. They bring it along, so it needs no material. id: what they have paid for, also when it was put away in the meantime. */
-  build(people, id = this.data.plan) {
+  build(people, id) {
     const d = this.data;
     let last;
     for (const p of people) {
-      if (!this.missing(id)) break;
-      d.built[id] = (d.built[id] ?? 0) + 1;
+      if (!id || !this.left(id)) break;
+      this.put(id, 1);
       const who = d.helpers[id] ??= [];
       if (!who.includes(p.id)) who.push(p.id);
       last = d.viewers[p.id];
@@ -290,30 +331,32 @@ export class Game {
     if (last) this.ready(id, last);
   }
 
-  /** The streamer puts n pieces of his material into what is being built. */
-  craft(n) {
-    const d = this.data, { site } = this;
-    if (!site) return;
-    n = Math.min(n, d.stuff, site.all - site.done);
+  /** The streamer puts n pieces of material into what is being built or repaired. */
+  craft(n, kind = 'build') {
+    const d = this.data, work = this.work(kind);
+    if (!work) return;
+    n = Math.min(n, d.stuff, work.all - work.done);
     d.stuff -= n;
-    d.built[site.id] = site.done + n;
-    this.ready(site.id);
+    this.put(work.id, n);
+    this.ready(work.id);
   }
 
   /** Was that the last piece? Then it is his for good, and it stands there already. last: who has brought it. */
   ready(id, last) {
-    const d = this.data;
-    if (this.missing(id)) return;
+    const d = this.data, fix = this.broken(id);
+    if (this.left(id)) return;
     const who = (d.helpers[id] ?? []).filter(x => !d.hidden.includes(x)).map(x => d.viewers[x]?.name).filter(Boolean);
     delete d.helpers[id];
-    if (d.plan === id) { d.plan = ''; if (d.items[id]) this.use(id); }       // a better bowl simply is there from now on
-    this.give(B.builtHearts * pieces(id), last);
-    this.tell('built', { id, who });
+    if (fix) delete d.broken[id];
+    else if (d.plan === id) { d.plan = ''; if (d.items[id]) this.use(id); }  // a better bowl simply is there from now on
+    d.tame = Math.max(d.tame, B.breakRest);
+    this.give(B.builtHearts * (fix ? mending(id) : pieces(id)), last);
+    this.tell('built', { id, who, ...(fix && { fix }) });
     this.tell('wear');
   }
 
-  /** How much more material could be used, for everything that is not built yet. */
-  get wanting() { return Math.max(0, Object.keys(BUILD).reduce((n, id) => n + this.missing(id), 0) - this.data.stuff); }
+  /** How much more material could be used: for everything that is not built yet, for repairs, and a little to keep. */
+  get wanting() { return Math.max(0, Object.keys(BUILD).reduce((n, id) => n + this.missing(id), 0) + Object.keys(this.data.broken).reduce((n, id) => n + this.left(id), 0) + B.spare - this.data.stuff); }
 
   /** Material: so many pieces, the part after the point is luck. Never more than he could use. Returns how many it were. */
   loot(n) {
@@ -353,7 +396,7 @@ export class Game {
     if (when === 'bowl') return this.room(id) > 0;
     if (when === 'mess') return d.set.poop && d.poop > 0;
     if (when === 'gear') return this.has(gear);
-    if (when === 'build') return !!this.site && this.missing(this.site.id) > this.waiting(id);
+    if (when === 'build' || when === 'fix') { const work = this.work(when); return !!work && work.all - work.done > this.waiting(id); }
     return true;
   }
 
@@ -380,6 +423,7 @@ export class Game {
       this.tell('change');
       return;
     }
+    if (id === 'break') this.smash(site);
     if (id === 'poop') { d.poop++; this.poopAt = t + this.between(...B.poopEvery) * MINUTE; }
     if (id === 'nap') { this.sulked = this.needs.length > 0; this.asleep = true; this.wakeAt = t + this.between(...B.napFor) * MINUTE; }
     else if (!this.asleep) this.napAt = t + this.between(...B.napAfter) * MINUTE;
@@ -401,7 +445,7 @@ export class Game {
       if (less) this.bump(v, 'burn', less);
       if (sport) { this.bump(v, 'gym'); this.count('gym', v); }
     }
-    if (id === 'build') this.build(people, site);
+    if (id === 'build' || id === 'fix') this.build(people, site ?? this.work(id)?.id);
     if (r && !people.length) this.fill(id, '');                // a test that counts
     this.feel();
     this.tell('change');
@@ -426,7 +470,7 @@ export class Game {
     if (v.day !== d.day) { Object.assign(v, { day: d.day, today: 0 }); today.people++; this.bump(v, 'days'); }
     if (this.counts && v.came !== d.day) { v.came = d.day; this.count('friends', v); }
 
-    this.bump(v, r.id);
+    this.bump(v, r.id === 'fix' ? 'build' : r.id);               // for the leaderboard a repair is building, too
     this.bump(v, 'points', cost);
 
     let hearts = r.hearts;
@@ -482,7 +526,7 @@ export class Game {
   possible({ id, needs }) {
     const { set } = this.data;
     if (needs === 'wishes') return REWARDS.some(r => r.wish && this.offered.has(r.id));
-    if (needs === 'gym') return REWARDS.some(r => r.gear && this.offered.has(r.id) && this.available(r.id));
+    if (needs === 'gym') return REWARDS.some(r => r.gear && this.offered.has(r.id) && this.made(r.gear));      // broken or not: then it is one more reason to repair it
     if (id === 'kinds') return this.offered.size > 5;
     return !needs || this.offered.has(needs) && (needs !== 'clean' || set.poop);
   }
@@ -611,6 +655,7 @@ export class Game {
     const d = this.data, { plan } = d;
     for (const i of ITEMS) if (i.id === (only ?? i.id)) d.items[i.id] ??= 1;
     if (built) for (const id in BUILD) if (id === (only ?? id)) d.built[id] = BUILD[id];
+    if (built) for (const id in d.broken) if (id === (only ?? id)) delete d.broken[id];
     for (const s of SETS) if (!d.sets.includes(s.id) && s.items.every(i => d.items[i])) { d.sets.push(s.id); d.tickets++; }
     if (plan && !this.missing(plan)) { d.plan = ''; if (d.items[plan]) this.use(plan); }
     this.tell('wear');
@@ -646,7 +691,7 @@ export class Game {
     const d = this.data;
     if (!ITEM[id] || !this.owns(id)) return;
     if (this.missing(id)) d.plan = d.plan === id ? '' : id;
-    else if (this.uses(id)) d.worn = d.worn.filter(x => x !== id);
+    else if (d.worn.includes(id)) d.worn = d.worn.filter(x => x !== id);
     else this.use(id);
     this.tell('wear');
     this.tell('change');

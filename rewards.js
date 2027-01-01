@@ -1,13 +1,13 @@
 // Every reward Mocha knows. Viewers see title, prompt and cost on Twitch.
 //   play: what he does. Small words are whole scenes (feed, ball ...), "Animation*times" plays an animation, "@360" turns him around.
 //   hearts: happiness it gives. cooldown: seconds before anyone can redeem it again (Twitch shows it from 60 up).
-//   when: only offered while it makes sense (bowl: while there is room in it, gear: when it is built, build: while the streamer has something standing there that is not finished). wish: what it is called in his thought bubble.
+//   when: only offered while it makes sense (bowl: while there is room in it, gear: when it is built, build: while the streamer has something standing there that is not finished, fix: while something is broken). wish: what it is called in his thought bubble.
 //   gear: the thing it needs, from a box (items.js). burn: kilos he loses. tall: he goes up high, the picture needs the room.
 // He sleeps, eats and drinks by himself: nobody can send him to bed or wake him up.
 // The Thai texts are in the table at the end. A reward keeps working under both names, so the language can change at any time.
 // Streamers can change price, cooldown and limits in Mocha's panel or on Twitch. Only the title has to stay the same:
 // points spent on a renamed reward are given back.
-import { ALL, BUILD } from './items.js';
+import { ALL, BUILD, mending } from './items.js';
 import { thai } from './lang.js';
 
 /** One colour behind all of them, a mocha brown, so viewers see at a glance which rewards are his. A picture is nothing a game can set, only the streamer on Twitch. */
@@ -34,6 +34,8 @@ const REWARDS = [
 
   // building: while one of the big things from his boxes stands there unfinished. Viewers bring a piece each, the streamer uses material for it instead
   { id: 'build',   group: 'build', title: 'Help Mocha Build',      cost: 2500, hearts: 105, cooldown: 0,   play: 'build',   when: 'build', prompt: 'Something big is going up on his floor. One piece each, all of you together.' },
+  // and while he has broken one of his things. Cheap, so that it does not stay broken for long
+  { id: 'fix',     group: 'build', title: 'Help Mocha Repair',     cost: 300,  hearts: 16,  cooldown: 0,   play: 'fix',     when: 'fix',   prompt: 'Oops, Mocha broke something. One piece each, all of you together.' },
 
   // sport: each one comes with a thing out of a box, built by viewers. Until then nobody sees it
   { id: 'hurdles', group: 'gym',  title: 'Hurdle Race for Mocha',  cost: 500, hearts: 22,  cooldown: 30,  play: 'gym:Hurdle',     gear: 'Hurdle',     when: 'gear', burn: 0.03, wish: 'a hurdle race',   prompt: 'Run, jump, run, jump. Every hurdle makes his tummy a little smaller.' },
@@ -56,6 +58,7 @@ const TH = {
   brush:   { title: 'แปรงขนให้มอคค่า',          wish: 'ให้แปรงขน',   prompt: 'ฟูสุด ๆ เงาสุด ๆ' },
   treat:   { title: 'เลี้ยงสเต๊กมอคค่า',        prompt: 'มีเดียมแรร์ เสิร์ฟบนจานเงิน' },
   build:   { title: 'ช่วยมอคค่าสร้างของ',       prompt: 'มีของชิ้นใหญ่กำลังสร้างอยู่ ช่วยกันคนละชิ้น เดี๋ยวก็เสร็จ' },
+  fix:     { title: 'ช่วยมอคค่าซ่อมของ',        prompt: 'อุ๊ย มอคทำของพัง ช่วยกันซ่อมคนละชิ้น เดี๋ยวก็ใช้ได้แล้ว' },
   hurdles: { title: 'พามอคค่าวิ่งข้ามรั้ว',      wish: 'วิ่งข้ามรั้ว',   prompt: 'วิ่ง กระโดด วิ่ง กระโดด ข้ามไปกี่รั้ว พุงก็ยุบเท่านั้น' },
   rope:    { title: 'ชวนมอคค่ากระโดดเชือก',      wish: 'กระโดดเชือก',   prompt: 'ฮึบ ฮึบ ฮึบ พุงเด้งตามไปด้วย' },
   bounce:  { title: 'พามอคค่าเล่นแทรมโพลีน',    wish: 'เล่นแทรมโพลีน', prompt: 'ดึ๋ง สูงอีก ดึ๋ง!' },
@@ -76,7 +79,7 @@ export const AFTER = {
   water: ['hop', 'kiss', 'sit', 'eyes', 'smirk'], feed: ['drool', 'hop', 'wow', 'sit', 'dance'],
   veg: ['dance', 'wow', 'hop', 'smug', 'kiss'], lick: ['drool', 'eyes', 'smug', 'wow', 'dance'], ball: ['smug', 'wow', 'eyes', 'dance', 'kiss', 'wiggle'], clean: ['smirk', 'shock', 'eyes', 'wow', 'hop'],
   wake: ['shock', 'angry', 'sit', 'hop', 'eyes'], brush: ['smug', 'wow', 'hop', 'dance', 'kiss'], treat: ['cry', 'dance', 'wow', 'hop', 'eyes'],
-  build: ['wow', 'hop', 'wiggle', 'smirk', 'sit'],
+  build: ['wow', 'hop', 'wiggle', 'smirk', 'sit'], fix: ['kiss', 'hop', 'wiggle', 'eyes', 'sit'],
   hurdles: ['smug', 'wow', 'wiggle', 'dance'], rope: ['smug', 'wow', 'eyes', 'wiggle'], bounce: ['wow', 'shock', 'smug', 'wiggle'], run: ['smug', 'eyes', 'wow', 'wiggle'], swim: ['wow', 'smug', 'kiss', 'wiggle'], wheel: ['shock', 'wow', 'smug', 'wiggle'],
   eat: ['smug', 'wiggle', 'wow', 'hop'], drink: ['smug', 'sit', 'hop', 'eyes'],
 };
@@ -97,15 +100,16 @@ export const GONE = [
   ['steal', "Steal Mocha's Treat", 'ขโมยขนมมอคค่า'],
   ['movie', 'Play Mocha a Sad Movie', 'เปิดหนังเศร้าให้มอคค่า'],
 ].map(([id, en, th]) => ({ id, names: [en, th, before(th)] }));
-/** The reward for building says what is being built, in both languages. Without the marks that keep a word on one line. */
-const called = Object.keys(BUILD).map(id => [id, ALL.find(i => i.id === id).names.map(n => n.replace(/[\u200b\u2060]/g, ''))]);
-const building = Object.fromEntries(called.map(([id, [en, th]]) => [id, thai ? 'ช่วยสร้าง' + th : 'Help Build the ' + en]));
+/** The rewards for building and for repairs say what it is about, in both languages. Without the marks that keep a word on one line. */
+const called = list => list.map(i => [i.id, i.names.map(n => n.replace(/[\u200b\u2060]/g, ''))]);
+const BUILT = called(ALL.filter(i => BUILD[i.id])), FIXED = called(ALL.filter(i => mending(i.id)));
+const TITLES = { build: Object.fromEntries(BUILT.map(([id, [en, th]]) => [id, ['Help Build the ' + en, 'ช่วยสร้าง' + th]])), fix: Object.fromEntries(FIXED.map(([id, [en, th]]) => [id, ['Help Repair the ' + en, 'ช่วยซ่อม' + th]])) };
 /** What a reward should be called right now, when that changes with the game. */
-export const titleNow = (kind, site) => (kind === 'build' && site ? building[site.id] : '');
-const more = { build: called.flatMap(([, [en, th]]) => ['Help Build the ' + en, 'ช่วยสร้าง' + th]) };
+export const titleNow = (kind, work) => (work && TITLES[kind]?.[work.id]?.[+thai]) ?? '';
+const all = kind => Object.values(TITLES[kind] ?? {});
 /** own: what it may be called in the language of now. names: in any. */
-const ALL_OF_THEM = REWARDS.map(r => ({ ...r, usual: r.cost, ...(thai && TH[r.id]), color: BROWN, colorWas: WAS[r.id] ?? WAS[r.group], own: [thai ? TH[r.id].title : r.title, ...(r.id === 'build' ? Object.values(building) : [])],
-  names: [r.title, ...[TH[r.id].title, ...TH[r.id].was ?? []].flatMap(t => [t, before(t)]), ...more[r.id] ?? []], prompts: [r.prompt, TH[r.id].prompt, before(TH[r.id].prompt)] }));
+const ALL_OF_THEM = REWARDS.map(r => ({ ...r, usual: r.cost, ...(thai && TH[r.id]), color: BROWN, colorWas: WAS[r.id] ?? WAS[r.group], own: [thai ? TH[r.id].title : r.title, ...all(r.id).map(t => t[+thai])],
+  names: [r.title, ...[TH[r.id].title, ...TH[r.id].was ?? []].flatMap(t => [t, before(t)]), ...all(r.id).flat()], prompts: [r.prompt, TH[r.id].prompt, before(TH[r.id].prompt)] }));
 export default ALL_OF_THEM;
 
 /** The prices for all streamers, from events.json: { at, cost: { feed: 350 ... } }. at: when they were applied. They become the prices of this list. Returns what is usable, or null. */

@@ -44,6 +44,11 @@ export default {
   loot: { quest: 0, bonus: 0, allDone: 1, wish: 0 },    // pieces: the part after the point is luck
   startLoot: 6,                 // so that the first thing can be started at once
   builtHearts: 2,               // hearts for a finished thing, for each piece of it
+  // Now and then he breaks one of his things. It does nothing until it is repaired with a few pieces, the same way as building. Only one is broken at a time.
+  breakFirst: 300,              // minutes of a stream with viewers until the first time. Only while something stands there that he could break
+  breakEvery: [240, 480],       // and until the next time
+  breakRest: 90,                // something was just built or repaired: at least so long nothing happens
+  spare: 8,                     // material the streamer may keep for repairs when everything is built
   // What a finished thing does for him while it stands on his floor
   houseDreams: 1.5,             // dog house: sweet dreams count so many times more
   fireRest: 2,                  // campfire: he is fresh again so many times faster

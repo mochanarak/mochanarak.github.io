@@ -4,11 +4,11 @@ import { about } from './about.js';
 import B from './balance.js';
 import { big, openBig, remember } from './big.js';
 import { Clicks, typeOf } from './sound.js';
-import BOARDS from './boards.js';
+import BOARDS, { ICON } from './boards.js';
 import EVENTS, { stillOpen, timeLeft } from './events.js';
 import { ITEM, REWARD, fresh, questText, titleOf } from './game.js';
 import { glance } from './glance.js';
-import ITEMS, { ALL, BUILD, RARE, SETS, SLOTS, UPGRADES, pieces } from './items.js';
+import ITEMS, { ALL, BUILD, RARE, SETS, SLOTS, UPGRADES, mending, pieces } from './items.js';
 import { say, speak, thai } from './lang.js';
 import { stage } from './floor.js';
 import { Place } from './place.js';
@@ -25,7 +25,7 @@ const fake = ['localhost', '127.0.0.1'].includes(location.hostname) && options.h
 const channel = new BroadcastChannel(fake ? 'mocha.practice' : 'mocha');
 const send = (what, ...args) => channel.postMessage({ do: what, args });
 const NAME = say('Mocha', 'มอคค่า'), clicks = new Clicks();
-const view = $('view'), ICON = Object.fromEntries(BOARDS.map(b => [b.id, b.icon]));
+const view = $('view');
 /** How full a bowl is: a dot for each portion. */
 const thirds = (n, all) => el('span', { className: 'thirds', role: 'img', ariaLabel: `${n} / ${all}` }, ...Array.from({ length: all }, (_, i) => el('i', { className: i < n ? 'on' : '' })));
 const many = (n, one, more = one + 's') => `${number(n)} ${n === 1 ? one : more}`;
@@ -101,7 +101,7 @@ function render(force) {
   if (focus) view.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
   drawMaps();
   if (held) view.querySelector(`[data-map] [data-move="${held}"]`)?.focus();
-  if (seek && s?.site) { seek = false; view.querySelector('.work')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  if (seek && s?.site) { seek = false; [...view.querySelectorAll('.work')].at(-1)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
 }
 
 /** What a thing does shows below it when the pointer is on it, or above it when there is no room below. */
@@ -199,7 +199,8 @@ const views = {
         feels('star', 'Level', null, number(g.level), ['+1', 'level']),
         feels('calendar', say('Day', 'วันที่'), null, number(g.days), [say('Next day', 'ข้ามวัน'), 'day']),
         feels('gold', say('Next box', 'กล่องถัดไป'), null, '', [say('Item', 'ของ'), 'sure'], [RARE[2], 'epic'], [RARE[3], 'legend']),
-        feels('clover', say('Items', 'ของ'), null, `${ITEMS.filter(i => g.items[i.id]).length} / ${ITEMS.length}`, [say('Get all', 'เอาครบ'), 'items'], [say('Build all', 'สร้างครบ'), 'built'])),
+        feels('clover', say('Items', 'ของ'), null, `${ITEMS.filter(i => g.items[i.id]).length} / ${ITEMS.length}`, [say('Get all', 'เอาครบ'), 'items'], [say('Build all', 'สร้างครบ'), 'built']),
+        feels('hammer', say('Broken', 'ของพัง'), null, String(Object.keys(g.broken).length), [say('Break one', 'ทำพัง'), 'break'], [say('Repair', 'ซ่อม'), 'mend'])),
       g.set.cheat && fold('every board', say(`All leaderboards (${BOARDS.length})`, `อันดับทั้งหมด (${BOARDS.length})`), everyBoard),
       g.set.cheat && fold('every thing', say(`All items, material and salt (${ALL.length})`, `ของ วัสดุ และเกลือทั้งหมด (${ALL.length})`), everyThing)));
     out.push(card([say("Today's quests", 'Quest วันนี้'), !s.counts && el('small', { className: 'when' }, say('Only while you stream', 'นับตอนสตรีม')), g.allDone && tip(say('Bonus quests keep coming as long as you stream.', 'ระหว่างสตรีมจะมี Quest โบนัสมาเรื่อย ๆ'))], el('ul', { className: 'quests' },
@@ -276,8 +277,8 @@ const views = {
     const line = r => {
       const m = mine[r.id], wide = unfolded === r.id;
       return el('li', { className: wide ? 'wide' : '' }, icon(r.gear ?? ICON[r.id]),
-        el('div', {}, el('b', {}, m?.title ?? r.title), el('small', {}, say(`${number(m?.cost ?? s.costs[r.id])} points`, `${number(m?.cost ?? s.costs[r.id])} Points`), m?.on && !m.seen && s.awake ? ` · ${{ mess: say('shows when there is a mess', 'ขึ้นเมื่อมีอึบนพื้น'), build: say('shows while something is under construction', 'ขึ้นตอนวางของที่ยังสร้างไม่เสร็จ'), bowl: say('back when there is room in his bowl', 'ชามเต็มอยู่ พร่องแล้วขึ้นใหม่') }[r.when] ?? say('hidden', 'ซ่อนอยู่')}` : '')),
-        r.id === 'build' && !s.site ? null : button(say('Test', 'ทดสอบ'), () => send('test', r.id), 'tiny', { 'aria-label': say(`Test ${r.title}. Nothing is sent to Twitch`, `ทดสอบ ${r.title} โดยไม่ส่งไป Twitch`), 'data-key': 'test ' + r.id }),
+        el('div', {}, el('b', {}, m?.title ?? r.title), el('small', {}, say(`${number(m?.cost ?? s.costs[r.id])} points`, `${number(m?.cost ?? s.costs[r.id])} Points`), m?.on && !m.seen && s.awake ? ` · ${{ mess: say('shows when there is a mess', 'ขึ้นเมื่อมีอึบนพื้น'), build: say('shows while something is under construction', 'ขึ้นตอนวางของที่ยังสร้างไม่เสร็จ'), fix: say('shows when something is broken', 'ขึ้นตอนมอคทำของพัง'), gear: say('broken, back after the repair', 'พังอยู่ ซ่อมแล้วขึ้นใหม่'), bowl: say('back when there is room in his bowl', 'ชามเต็มอยู่ พร่องแล้วขึ้นใหม่') }[r.when] ?? say('hidden', 'ซ่อนอยู่')}` : '')),
+        r.id === 'build' && !s.site || r.id === 'fix' && !s.wreck || s.game.broken[r.gear] >= 0 ? null : button(say('Test', 'ทดสอบ'), () => send('test', r.id), 'tiny', { 'aria-label': say(`Test ${r.title}. Nothing is sent to Twitch`, `ทดสอบ ${r.title} โดยไม่ส่งไป Twitch`), 'data-key': 'test ' + r.id }),
         m ? button(wide ? say('Close', 'ปิด') : say('Edit', 'แก้ไข'), () => { unfolded = wide ? '' : r.id; render(true); }, 'tiny', { 'data-key': 'edit ' + r.id }) : null,
         !live ? null : m ? toggle(m.title, m.on, on => send('turn', r.id, on)) : button(say('Add', 'เพิ่ม'), () => send('add', [r.id]), 'tiny main'),
         wide && m ? form(r, m) : null);
@@ -285,7 +286,7 @@ const views = {
     return [
       live ? card([say(`${s.rewards.filter(r => offers().some(o => o.id === r.kind)).length} of ${offers().length} rewards are on your channel`, `มี ${s.rewards.filter(r => offers().some(o => o.id === r.kind)).length} จาก ${offers().length} Reward บนช่อง`), tip(say('Viewers see his rewards as long as Mocha runs. When you close him they disappear, and waiting viewers get their points back.', 'Reward จะขึ้นตลอดที่มอคค่าทำงานอยู่ ปิดมอคค่าเมื่อไหร่ก็หายไปเอง คนที่รออยู่ได้แต้มคืน'), say('What you redeem yourself plays too, but only your viewers move his game forward.', 'ที่คุณแลกเอง มอคก็เล่นด้วย แต่จะคืบหน้าได้ต้องให้แชตช่วย'))], row(...adders(), s.other ? button(say('Use the English names', 'เปลี่ยนชื่อเป็นภาษาไทย'), () => send('rename')) : null))
         : card([say('Connect Twitch first', 'เชื่อมต่อ Twitch ก่อน'), tip(say('Then you can add these to your channel. Testing them works right now.', 'แล้วค่อยเพิ่มพวกนี้ลงช่อง ตอนนี้กดทดสอบได้เลย'))], row(button(say('Connect', 'เชื่อมต่อ'), () => go('home'), 'main'))),
-      ...[['care', say('Care', 'ดูแลมอค')], ['fun', say('Fun', 'สนุก ๆ')], ['build', [say('Building', 'สร้างของ'), tip(say('Put down something that is not finished, and viewers can help: one piece for each redemption.', 'วางของที่ยังสร้างไม่เสร็จไว้ แล้วคนดูช่วยสร้างได้ แลกหนึ่งครั้งต่อหนึ่งชิ้น'))]], ['gym', [say('Sport', 'ออกกำลังกาย'), tip(say('Each thing for sport brings a reward along once it is built. It burns fat.', 'เครื่องออกกำลังกายทุกชิ้นสร้างเสร็จแล้วปลดล็อก Reward ใหม่ ช่วยให้มอคพุงยุบ'))]]].map(([g, name]) => [name, offers().filter(r => r.group === g)]).filter(([, l]) => l.length).map(([name, l]) => card(name, el('ul', { className: 'rewards' }, ...l.map(line)))),
+      ...[['care', say('Care', 'ดูแลมอค')], ['fun', say('Fun', 'สนุก ๆ')], ['build', [say('Building and repairs', 'สร้างและซ่อม'), tip(say('Put down something that is not finished, and viewers can help: one piece for each redemption.', 'วางของที่ยังสร้างไม่เสร็จไว้ แล้วคนดูช่วยสร้างได้ แลกหนึ่งครั้งต่อหนึ่งชิ้น'), say('Now and then Mocha breaks one of his things, and viewers can repair it.', 'บางทีมอคทำของพัง คนดูก็ช่วยซ่อมได้'))]], ['gym', [say('Sport', 'ออกกำลังกาย'), tip(say('Each thing for sport brings a reward along once it is built. It burns fat.', 'เครื่องออกกำลังกายทุกชิ้นสร้างเสร็จแล้วปลดล็อก Reward ใหม่ ช่วยให้มอคพุงยุบ'))]]].map(([g, name]) => [name, offers().filter(r => r.group === g)]).filter(([, l]) => l.length).map(([name, l]) => card(name, el('ul', { className: 'rewards' }, ...l.map(line)))),
       s.game.set.poop && (!live || s.rewards.some(r => r.kind === 'clean' && r.on)) ? card([say('His own ideas', 'มอคคิดเอง'), tip(say('Every now and then Mocha leaves a mess that viewers can clean up.', 'บางทีมอคค่าก็อึไว้ ให้คนดูช่วยเก็บ'))], row(button(say('Test a mess', 'ลองให้มอคอึ'), () => send('mess')))) : null,
     ];
   },
@@ -335,6 +336,7 @@ const views = {
       clicks.any ? card(say('Button sounds', 'เสียงปุ่ม'), volume()) : null,
       card(say('What happens on stream', 'สิ่งที่เกิดขึ้นบนสตรีม'), el('ul', { className: 'toggles' },
         on('poop', say('Little accidents', 'อึบนพื้น'), say('A surprise on the floor that viewers clean up', 'เซอร์ไพรส์ให้คนดูช่วยเก็บ')),
+        on('breaks', say('Broken things', 'มอคทำของพัง'), say('Now and then Mocha breaks one of his things. It works again after a repair.', 'นาน ๆ ทีมอคทำของบนพื้นพัง ซ่อมแล้วใช้ได้เหมือนเดิม')),
         on('boards', say('Leaderboards', 'อันดับ'), say('Random awards for viewers', 'รางวัลชมเชยแบบสุ่มสำหรับคนดู')),
         on('names', say('Viewer names', 'ชื่อคนดู'), say('Off: nobody\'s name shows on stream', 'ถ้าปิด จะไม่มีชื่อใครขึ้นบนสตรีม')), on('card', say('Info card', 'การ์ดข้อมูล'), say('Level, quests and leaderboards on the stream', 'Level, Quest และอันดับบนสตรีม')))),
       card([say('Language', 'ภาษา'), tip(say('Mocha goes away for a few seconds and comes back in the other language.', 'มอคค่าจะหายไปไม่กี่วินาที แล้วกลับมาในภาษาที่เลือก'))], el('div', { className: 'pick two', role: 'group', 'aria-label': say('Language', 'ภาษา') }, ...[['th', 'ไทย'], ['en', 'English']].map(([id, name]) =>
@@ -409,9 +411,9 @@ function connect(t) {
 /** One thing in the closet. For the bowls also what it belongs to, and how good that is now: those cannot be put away, only made better. */
 function tile(i, of, level) {
   const g = s.game;
-  const plan = s.plans.includes(i.id), on = plan ? s.site?.id === i.id : g.worn.includes(i.id), all = pieces(i.id), done = g.built[i.id] ?? 0;
-  const text = [plan && (on ? say(`Under construction: ${done} of ${all} pieces. Click to use your material.`, `กำลังสร้าง ${done}/${all} ชิ้น คลิกเพื่อใช้วัสดุ`) : of ? say(`${done} of ${all} pieces. Click to start building.`, `สร้างแล้ว ${done}/${all} ชิ้น คลิกเพื่อเริ่มสร้าง`) : say(`Still a plan: ${done} of ${all} pieces. Click to put it down and start building.`, `ยังเป็นแบบแปลน ${done}/${all} ชิ้น คลิกเพื่อวางแล้วเริ่มสร้าง`)), of && `${of}: Level ${level}`, ...about(i.id, g.items)].filter(Boolean);
-  return el('button', { type: 'button', className: `item c${i.rare} ${on ? 'on' : ''} ${plan ? 'plan' : ''} ${of && !plan ? 'made' : ''}`, 'aria-pressed': String(on), 'data-key': i.id, 'aria-label': [`${i.name}, ${RARE[i.rare]}`, ...text].join('. '), onclick: () => { seek = plan; if (plan && on) render(true); else send('wear', i.id); } }, of ? el('small', { className: 'lv' }, `Lv. ${level}`) : null, picture(i.id), el('span', {}, i.name), plan ? el('i', { className: 'done', css: { '--done': done / all } }, icon('hammer')) : null,
+  const plan = s.plans.includes(i.id), on = plan ? s.site?.id === i.id : g.worn.includes(i.id), bad = Object.hasOwn(g.broken, i.id), all = bad ? mending(i.id) : pieces(i.id), done = (bad ? g.broken : g.built)[i.id] ?? 0;
+  const text = [bad && say(`Broken. Repaired ${done} of ${all} pieces.`, `พังอยู่ ซ่อมแล้ว ${done}/${all} ชิ้น`), plan && (on ? say(`Under construction: ${done} of ${all} pieces. Click to use your material.`, `กำลังสร้าง ${done}/${all} ชิ้น คลิกเพื่อใช้วัสดุ`) : of ? say(`${done} of ${all} pieces. Click to start building.`, `สร้างแล้ว ${done}/${all} ชิ้น คลิกเพื่อเริ่มสร้าง`) : say(`Still a plan: ${done} of ${all} pieces. Click to put it down and start building.`, `ยังเป็นแบบแปลน ${done}/${all} ชิ้น คลิกเพื่อวางแล้วเริ่มสร้าง`)), of && `${of}: Level ${level}`, ...about(i.id, g.items)].filter(Boolean);
+  return el('button', { type: 'button', className: `item c${i.rare} ${on ? 'on' : ''} ${plan ? 'plan' : ''} ${bad ? 'bad' : ''} ${of && !plan ? 'made' : ''}`, 'aria-pressed': String(on), 'data-key': i.id, 'aria-label': [`${i.name}, ${RARE[i.rare]}`, ...text].join('. '), onclick: () => { seek = plan; if (plan && on) render(true); else send('wear', i.id); } }, of ? el('small', { className: 'lv' }, `Lv. ${level}`) : null, picture(i.id), el('span', {}, i.name), plan || bad ? el('i', { className: 'done', css: { '--done': done / all } }, icon('hammer')) : null,
     text.length ? el('span', { className: 'tail', 'aria-hidden': 'true' }, el('span', { className: 'pop' }, el('b', {}, `${i.name} · ${RARE[i.rare]}`), ...text.map(t => el('span', {}, t)))) : null);
 }
 
@@ -423,19 +425,22 @@ function bowls() {
   })));
 }
 
-/** What is being built now, and the streamer's material. Viewers help with a reward of their own, that needs no material. */
+/** What is broken, what is being built, and the streamer's material. Viewers help with a reward of their own, that needs no material. */
 function workshop() {
-  const g = s.game, { site } = s, ask = !s.rewards.some(r => r.kind === 'build');
-  if (!s.plans.length && !g.stuff) return [];
-  const c = card([site ? say('Under construction', 'กำลังสร้าง') : say('Material', 'วัสดุ'), tip(say('Material to build or upgrade things for Mocha.', 'วัสดุสำหรับสร้างหรืออัพเกรดสิ่งของให้มอค'))],
-    site ? el('div', { className: 'site' }, picture(site.id), el('div', {}, el('b', {}, ITEM[site.id].name, el('span', {}, `${site.done} / ${site.all}`)), bar(site.done / site.all, ITEM[site.id].name),
+  const works = [['fix', s.wreck], ['build', s.site]].filter(([, work]) => work);
+  return works.length ? works.map(w => bench(...w)) : s.plans.length || s.game.stuff ? [bench('build')] : [];
+}
+function bench(kind, site) {
+  const g = s.game, fix = kind === 'fix', ask = !s.rewards.some(r => r.kind === kind);
+  const c = card([site ? (fix ? say('Under repair', 'กำลังซ่อม') : say('Under construction', 'กำลังสร้าง')) : say('Material', 'วัสดุ'), tip(say('Material to build or upgrade things for Mocha.', 'วัสดุสำหรับสร้างหรืออัพเกรดสิ่งของให้มอค'))],
+    site ? el('div', { className: 'site' + (fix ? ' fix' : '') }, picture(site.id), el('div', {}, el('b', {}, ITEM[site.id].name, el('span', {}, `${site.done} / ${site.all}`)), bar(site.done / site.all, ITEM[site.id].name),
       el('small', {}, site.helpers.length ? say(`Helped so far: ${names(site.helpers)}`, `คนที่ช่วยแล้ว: ${names(site.helpers)}`) : say('Nobody has helped yet', 'ยังไม่มีใครมาช่วย')))) : null,
     material({ site, stuff: g.stuff, using: s.using }),
-    site ? tools(s, { craft: () => send('craft'), away: () => send('wear', site.id) }) : null,
-    site && ask && s.twitch.name === 'live' ? row(button(say('Let viewers help: add the reward', 'ให้คนดูช่วยได้: เพิ่ม Reward'), () => send('add', ['build']))) : null,
-    fake ? row(button('+3', () => send('help', 'stuff'), 'tiny', { 'data-key': 'help stuff' }), button(say('A viewer helps', 'คนดูมาช่วย'), () => send('help', 'build'), 'tiny', { 'data-key': 'help build' })) : null);
+    site ? tools({ site, kind }, { craft: () => send('craft', kind), away: () => send('wear', site.id) }) : null,
+    site && ask && s.twitch.name === 'live' ? row(button(say('Let viewers help: add the reward', 'ให้คนดูช่วยได้: เพิ่ม Reward'), () => send('add', [kind]))) : null,
+    fake ? row(button('+3', () => send('help', 'stuff'), 'tiny', { 'data-key': 'help stuff ' + kind }), button(say('A viewer helps', 'คนดูมาช่วย'), () => send('help', kind), 'tiny', { 'data-key': 'help ' + kind })) : null);
   c.classList.add('work');
-  return [c];
+  return c;
 }
 
 /** Everything there is, with numbers: easy to say which one should go or change. Only while trying things out, or there would be no surprise left. */

@@ -44,7 +44,7 @@ const TH = {
   ball: ['แขนเหล็ก', 'ปาบอล # ครั้ง'],
   clean: ['หน่วยเก็บกู้ระโบด', 'เก็บ # ครั้ง'],
   wake: ['คนจาหลับจานอนนน', 'ปลุก # ครั้ง'],
-  build: ['วิศวกรประจำช่อง', 'ช่วยสร้าง # ชิ้น'],
+  build: ['วิศวกรประจำช่อง', 'ช่วยสร้างกับซ่อม # ชิ้น'],
   gym: ['เทรนเนอร์ส่วนตัว', 'พาออกกำลัง # ครั้ง'],
   hurdles: ['ยังโดดไหวว', 'พาวิ่ง # รอบ'],
   rope: ['คนแกว่งเชือก', 'แกว่ง # รอบ'],
@@ -61,4 +61,6 @@ const TH = {
   days: ['ขาประจำ', 'มาแล้ว # วัน'],
   points: ['สุลต่าน', '# Points'],
 };
+/** The picture of each reward is the one of its board. */
+export const ICON = { ...Object.fromEntries(BOARDS.map(b => [b.id, b.icon])), fix: 'hammer' };
 export default BOARDS.map(b => (thai ? { ...b, title: TH[b.id][0], unit: TH[b.id][1] } : b));

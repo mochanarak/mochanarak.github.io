@@ -1,11 +1,10 @@
 // The panel as a low bar, pinned at the top of OBS: what the streamer wants to know at a glance.
 // Nothing moves here and there is no live picture. It is only drawn again when something has changed.
-import BOARDS from './boards.js';
+import { ICON } from './boards.js';
 import { ITEM, REWARD, questText, titleOf } from './game.js';
 import { say } from './lang.js';
 import { $, el, extra, icon, names, number } from './ui.js';
 
-const ICON = Object.fromEntries(BOARDS.map(b => [b.id, b.icon]));
 const BOWL = { feed: [say('Food', 'ข้าว'), say('Hungry', 'หิวข้าว')], water: [say('Water', 'น้ำ'), say('Thirsty', 'หิวน้ำ')] };
 
 /** Everything in the bar as plain data: [name, picture, small text, big text, call]. call: somebody should do something. The most important comes first, what has no room is left out. */
@@ -15,6 +14,7 @@ export function facts(s) {
     s.twitch.name === 'live' && !s.rewards.length && ['none', '+mocha', say('No rewards yet', 'ยังไม่มี Reward'), say('Open the panel', 'เปิดแผงเพื่อเพิ่ม'), true],
     ...s.bowls.map(([id, n, needs, all]) => [id, ICON[id], BOWL[id][+needs], `${n} / ${all}`, needs]),
     g.set.poop && ['poop', 'poop', say('Messes', 'อึบนพื้น'), number(g.poop), g.poop > 0],
+    s.wreck && ['wreck', 'hammer', say(`Repair: ${ITEM[s.wreck.id].name}`, `ซ่อม${ITEM[s.wreck.id].name}`), `${s.wreck.done} / ${s.wreck.all}`, true],
     ['boxes', s.can.ticket ? '+gold' : '+plain', say('Boxes', 'เปิดกล่องได้'), number(boxes), boxes > 0],
     ['bones', '+bones', say('Bones', 'กระดูก'), number(g.bones)],
     ['ticket', '+ticket', say('Tickets', 'ตั๋วทอง'), number(g.tickets)],
